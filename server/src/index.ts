@@ -1,0 +1,112 @@
+import express, { Request, Response, NextFunction } from 'express';
+import cors from 'cors';
+import dotenv from 'dotenv';
+import { adminAuth, adminDb, adminProjectId } from './config/firebase-admin';
+import { createFirebaseTokenMiddleware } from './middleware/verify-firebase-token';
+import { createAssistantRouter } from './routes/assistant';
+import { createBusinessesRouter } from './routes/businesses';
+import { createBusinessMembershipRouter } from './routes/business-membership';
+import { FirestoreAssistantConversationStore } from './services/assistant-conversation-store';
+import { AssistantService } from './services/assistant-service';
+import { FallbackAIProvider } from './services/fallback-ai-provider';
+import { FirestoreBusinessStore } from './services/business-store';
+import { FirestoreBusinessMembershipStore } from './services/business-membership-store';
+import { GeminiProvider } from './services/gemini-provider';
+import { OpenAIProvider } from './services/openai-provider';
+import { FirestoreOrderStore } from './services/order-store';
+import { FirestoreProductStore } from './services/product-store';
+import { getSafeErrorDiagnostic } from './utils/safe-error-diagnostic';
+
+dotenv.config();
+
+const app = express();
+const port = process.env.PORT || 5000;
+const verifyFirebaseToken = createFirebaseTokenMiddleware((token) => adminAuth.verifyIdToken(token));
+const businessStore = new FirestoreBusinessStore(adminDb, adminProjectId);
+const businessMembershipStore = new FirestoreBusinessMembershipStore(adminDb, adminProjectId);
+const productStore = new FirestoreProductStore(adminDb, adminProjectId);
+const orderStore = new FirestoreOrderStore(adminDb, adminProjectId);
+const geminiProvider = new GeminiProvider();
+if (!geminiProvider.isConfigured()) {
+  console.warn('[AI] Gemini fallback is not configured; OpenAI remains the primary provider.');
+}
+const assistantService = new AssistantService(
+  new FirestoreAssistantConversationStore(adminDb, adminProjectId),
+  businessStore,
+  productStore,
+  new FallbackAIProvider(
+    new OpenAIProvider(),
+    geminiProvider,
+  ),
+);
+
+app.use(cors({ origin: 'http://localhost:5173' }));
+app.use(express.json({ limit: '32kb' }));
+
+app.get('/api/health', (req: Request, res: Response) => {
+  res.json({ success: true, message: 'SajiloDesk AI backend is running' });
+});
+
+app.get('/api/auth/me', verifyFirebaseToken, (req: Request, res: Response) => {
+  const user = req.user;
+  if (!user) {
+    res.status(401).json({ success: false, message: 'Unauthorized' });
+    return;
+  }
+
+  res.json({
+    success: true,
+    uid: user.uid,
+    email: user.email,
+  });
+});
+
+app.use(
+  '/api/businesses/:businessId/assistant',
+  createAssistantRouter(assistantService, businessStore, verifyFirebaseToken),
+);
+
+app.use(
+  '/api/businesses/:businessId',
+  createBusinessMembershipRouter(
+    businessMembershipStore,
+    businessStore,
+    verifyFirebaseToken,
+  ),
+);
+
+app.use(
+  '/api/businesses',
+  createBusinessesRouter(
+    businessStore,
+    verifyFirebaseToken,
+    productStore,
+    orderStore,
+  ),
+);
+
+app.use((req: Request, res: Response) => {
+  res.status(404).json({ success: false, message: 'Route not found' });
+});
+
+app.use((err: unknown, req: Request, res: Response, _next: NextFunction) => {
+  if (
+    typeof err === 'object' &&
+    err !== null &&
+    'type' in err &&
+    err.type === 'entity.too.large'
+  ) {
+    res.status(413).json({ success: false, message: 'Request body is too large' });
+    return;
+  }
+
+  console.error('[HTTP] Unhandled request error');
+  if (process.env.NODE_ENV !== 'production') {
+    console.error('[HTTP] Development diagnostic:', getSafeErrorDiagnostic(err));
+  }
+  res.status(500).json({ success: false, message: 'Internal Server Error' });
+});
+
+app.listen(port, () => {
+  console.log(`SajiloDesk AI backend is running on port ${port}`);
+});
