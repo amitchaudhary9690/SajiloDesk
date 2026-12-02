@@ -576,6 +576,47 @@ test('only Owners may change roles or remove members, including against Admin es
   assert.equal(await store.getMembershipRole('business-one', 'staff-uid'), 'admin');
 });
 
+test('Viewer cannot change a member role through the route', async (t) => {
+  const store = createTestStore();
+  const server = await startTestServer(store);
+  t.after(server.close);
+
+  const response = await request(
+    server.baseUrl,
+    'viewer',
+    'PATCH',
+    'business-one/members/staff-uid/role',
+    { role: 'admin' },
+  );
+
+  assert.equal(response.status, 403);
+  assert.deepEqual(await response.json(), {
+    success: false,
+    message: 'Insufficient business role',
+  });
+  assert.equal(await store.getMembershipRole('business-one', 'staff-uid'), 'staff');
+});
+
+test('Viewer cannot remove a member through the route', async (t) => {
+  const store = createTestStore();
+  const server = await startTestServer(store);
+  t.after(server.close);
+
+  const response = await request(
+    server.baseUrl,
+    'viewer',
+    'DELETE',
+    'business-one/members/staff-uid',
+  );
+
+  assert.equal(response.status, 403);
+  assert.deepEqual(await response.json(), {
+    success: false,
+    message: 'Insufficient business role',
+  });
+  assert.equal(await store.getMembershipRole('business-one', 'staff-uid'), 'staff');
+});
+
 test('the last Owner cannot demote or remove themselves', async (t) => {
   const store = createTestStore();
   store.members.get('business-one')?.delete('admin-uid');

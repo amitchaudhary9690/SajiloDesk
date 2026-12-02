@@ -693,6 +693,90 @@ test('viewers can read but cannot write, and membership blocks cross-business ac
   assert.equal(foreignProduct.response.status, 404);
 });
 
+test('Viewer cannot cancel a reserved order through the route', async (t) => {
+  const context = await setup();
+  t.after(context.server.close);
+  const { response: quoteResponse, order } = await createQuote(
+    context.server.baseUrl,
+    'owner-token',
+    'quote-viewer-cancel',
+  );
+  assert.equal(quoteResponse.status, 201);
+
+  const confirmation = await request(
+    context.server.baseUrl,
+    'business-one',
+    `/${order.orderId}/confirm`,
+    'POST',
+    'owner-token',
+    { confirmed: true },
+    'confirm-viewer-cancel',
+  );
+  assert.equal(confirmation.status, 200);
+
+  const response = await request(
+    context.server.baseUrl,
+    'business-one',
+    `/${order.orderId}/cancel`,
+    'POST',
+    'viewer-token',
+    {},
+  );
+  assert.equal(response.status, 403);
+  assert.deepEqual(await response.json(), {
+    success: false,
+    message: 'Insufficient business role',
+  });
+  assert.equal(context.orders.orders.get(`business-one:${order.orderId}`)?.status, 'reserved');
+  assert.equal(
+    context.products.products.get('business-one:product-one')?.reservedQuantity,
+    2,
+  );
+  assert.equal(context.products.products.get('business-one:product-one')?.stockQuantity, 8);
+});
+
+test('Viewer cannot fulfill a reserved order through the route', async (t) => {
+  const context = await setup();
+  t.after(context.server.close);
+  const { response: quoteResponse, order } = await createQuote(
+    context.server.baseUrl,
+    'owner-token',
+    'quote-viewer-fulfill',
+  );
+  assert.equal(quoteResponse.status, 201);
+
+  const confirmation = await request(
+    context.server.baseUrl,
+    'business-one',
+    `/${order.orderId}/confirm`,
+    'POST',
+    'owner-token',
+    { confirmed: true },
+    'confirm-viewer-fulfill',
+  );
+  assert.equal(confirmation.status, 200);
+
+  const response = await request(
+    context.server.baseUrl,
+    'business-one',
+    `/${order.orderId}/fulfill`,
+    'POST',
+    'viewer-token',
+    {},
+  );
+  assert.equal(response.status, 403);
+  assert.deepEqual(await response.json(), {
+    success: false,
+    message: 'Insufficient business role',
+  });
+  assert.equal(context.orders.orders.get(`business-one:${order.orderId}`)?.status, 'reserved');
+  assert.equal(context.products.products.get('business-one:product-one')?.stockQuantity, 8);
+  assert.equal(
+    context.products.products.get('business-one:product-one')?.reservedQuantity,
+    2,
+  );
+});
+
 test('minor-unit conversion rounds half-up and quote bodies cannot override prices', async (t) => {
   assert.equal(priceToMinorUnits(12.34), 1234);
   assert.equal(priceToMinorUnits(12.345), 1235);

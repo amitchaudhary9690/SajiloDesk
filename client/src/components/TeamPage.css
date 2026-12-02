@@ -1,0 +1,443 @@
+.team-page {
+  width: 100%;
+  color: var(--text);
+  text-align: left;
+  font-family: var(--sans), 'Noto Sans Devanagari', 'Nirmala UI', Mangal, sans-serif;
+}
+
+.team-page h2,
+.team-page h3,
+.team-page h4 {
+  color: var(--text-h);
+}
+
+.team-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 20px;
+  border-bottom: 1px solid var(--border);
+  padding-bottom: 18px;
+}
+
+.team-header h2 {
+  margin: 4px 0;
+}
+
+.team-back-button {
+  border: 0;
+  padding: 0;
+  background: transparent;
+  color: var(--accent);
+  cursor: pointer;
+  font: inherit;
+}
+
+.team-business-name,
+.team-role {
+  margin: 8px 0 0;
+  font-size: 14px;
+}
+
+.team-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: start;
+  gap: 16px;
+  margin-top: 18px;
+}
+
+.team-panel {
+  min-width: 0;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  background: var(--bg);
+}
+
+.team-panel-heading {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  border-bottom: 1px solid var(--border);
+  padding: 14px;
+}
+
+.team-panel-heading h3,
+.team-invite-form h4,
+.team-invitation-result h4,
+.team-pending-list h4 {
+  margin: 0 0 5px;
+}
+
+.team-panel-heading p {
+  font-size: 12px;
+}
+
+.team-count {
+  display: inline-flex;
+  min-width: 24px;
+  min-height: 24px;
+  align-items: center;
+  justify-content: center;
+  border-radius: 999px;
+  padding: 0 6px;
+  background: var(--accent-bg);
+  color: var(--text-h);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.team-member-list,
+.team-pending-list ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.team-member,
+.team-invitation {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 13px 14px;
+}
+
+.team-member + .team-member,
+.team-invitation + .team-invitation {
+  border-top: 1px solid var(--border);
+}
+
+.team-member-details,
+.team-invitation-details {
+  display: flex;
+  min-width: 0;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.team-member-details strong,
+.team-invitation-details strong {
+  overflow-wrap: anywhere;
+  color: var(--text-h);
+  font-size: 13px;
+}
+
+.team-role-badge {
+  display: inline-flex;
+  align-items: center;
+  border-radius: 999px;
+  padding: 3px 8px;
+  font-size: 11px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.team-role-owner {
+  background: #f3e8ff;
+  color: #6b21a8;
+}
+
+.team-role-admin {
+  background: #dbeafe;
+  color: #1e40af;
+}
+
+.team-role-staff {
+  background: #dcfce7;
+  color: #166534;
+}
+
+.team-role-viewer {
+  background: #f3f4f6;
+  color: #4b5563;
+}
+
+.team-member-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: flex-end;
+  gap: 7px;
+}
+
+.team-button {
+  min-height: 36px;
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  padding: 7px 11px;
+  background: var(--bg);
+  color: var(--text-h);
+  cursor: pointer;
+  font: inherit;
+  font-size: 13px;
+}
+
+.team-button:hover:not(:disabled) {
+  border-color: var(--accent);
+}
+
+.team-button:disabled {
+  cursor: wait;
+  opacity: 0.6;
+}
+
+.team-button-primary {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: #fff;
+}
+
+.team-button-danger {
+  border-color: #efb4b4;
+  color: #b91c1c;
+}
+
+.team-button:focus-visible,
+.team-back-button:focus-visible,
+.team-field input:focus-visible,
+.team-field select:focus-visible {
+  outline: 3px solid var(--accent-border);
+  outline-offset: 2px;
+}
+
+.team-field {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 5px;
+  color: var(--text);
+  font-size: 13px;
+}
+
+.team-field input,
+.team-field select {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 38px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 8px 9px;
+  background: var(--bg);
+  color: var(--text-h);
+  font: inherit;
+  font-size: 14px;
+}
+
+.team-invite-form {
+  display: grid;
+  gap: 12px;
+  border-bottom: 1px solid var(--border);
+  padding: 14px;
+  background: var(--social-bg);
+}
+
+.team-invite-form .team-button {
+  justify-self: start;
+}
+
+.team-pending-list > h4 {
+  padding: 14px 14px 0;
+}
+
+.team-invitation-details {
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 3px;
+}
+
+.team-invitation-details span,
+.team-invitation-details small {
+  color: var(--text);
+  font-size: 12px;
+}
+
+.team-invitation-result {
+  margin: 14px;
+  border: 1px solid var(--accent-border);
+  border-radius: 8px;
+  padding: 14px;
+  background: var(--accent-bg);
+}
+
+.team-invitation-result p {
+  margin-top: 7px;
+  overflow-wrap: anywhere;
+  font-size: 13px;
+}
+
+.team-token-notice {
+  border-left: 3px solid var(--accent);
+  padding-left: 9px;
+}
+
+.team-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 13px;
+}
+
+.team-state {
+  padding: 24px 14px;
+  color: var(--text);
+  font-size: 13px;
+  text-align: center;
+}
+
+.team-alert {
+  margin: 12px 0;
+  border-radius: 7px;
+  padding: 10px 12px;
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+
+.team-alert-error {
+  background: #fee2e2;
+  color: #991b1b;
+}
+
+.team-alert-success {
+  background: #dcfce7;
+  color: #166534;
+}
+
+.team-app-invitation-acceptance {
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 720px;
+  min-width: 0;
+  margin: 18px auto;
+  text-align: left;
+  font-family: var(--sans), 'Noto Sans Devanagari', 'Nirmala UI', Mangal, sans-serif;
+}
+
+.team-app-invitation-acceptance h2,
+.team-app-verification h3 {
+  margin: 0 0 10px;
+  color: var(--text-h);
+}
+
+.team-app-invitation-acceptance h2 {
+  font-size: 22px;
+}
+
+.team-app-alert {
+  margin: 12px 0;
+  border-radius: 7px;
+  padding: 10px 12px;
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+
+.team-app-alert-error {
+  background: #fee2e2;
+  color: #991b1b;
+}
+
+.team-app-alert-success {
+  background: #dcfce7;
+  color: #166534;
+}
+
+.team-app-verification,
+.team-app-acceptance-form,
+.team-app-existing-access,
+.team-app-acceptance-success {
+  margin-top: 16px;
+  border-top: 1px solid var(--border);
+  padding-top: 14px;
+}
+
+.team-app-verification p,
+.team-app-acceptance-form p,
+.team-app-existing-access p,
+.team-app-acceptance-success p,
+.team-app-muted,
+.team-app-invite-prompt {
+  font-size: 13px;
+  line-height: 1.55;
+}
+
+.team-app-verification .retry-btn + .retry-btn {
+  margin-left: 8px;
+}
+
+.team-app-acceptance-form label {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  color: var(--text-h);
+  font-size: 13px;
+}
+
+.team-app-acceptance-form input {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 40px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 8px 10px;
+  background: var(--bg);
+  color: var(--text-h);
+  font: inherit;
+  font-family: var(--mono);
+}
+
+.team-app-acceptance-form input:focus-visible {
+  outline: 3px solid var(--accent-border);
+  outline-offset: 2px;
+}
+
+.team-app-acceptance-form p,
+.team-app-existing-access p,
+.team-app-acceptance-success p,
+.team-app-muted {
+  color: var(--text);
+}
+
+.team-app-invite-prompt {
+  margin: 0 0 12px;
+  border-radius: 7px;
+  padding: 10px 12px;
+  background: var(--accent-bg);
+  color: var(--text-h);
+  text-align: left;
+}
+
+@media (max-width: 900px) {
+  .team-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 560px) {
+  .team-header {
+    align-items: stretch;
+    flex-direction: column;
+  }
+
+  .team-member,
+  .team-invitation {
+    align-items: stretch;
+    flex-direction: column;
+  }
+
+  .team-member-actions {
+    align-items: stretch;
+    justify-content: flex-start;
+  }
+
+  .team-member-actions .team-field {
+    width: 100%;
+  }
+
+  .team-actions .team-button,
+  .team-invitation > .team-button {
+    width: 100%;
+  }
+}
