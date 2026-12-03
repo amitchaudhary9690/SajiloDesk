@@ -11,6 +11,7 @@ import { auth } from './lib/firebase';
 import { getUserBusinesses, type BusinessWithRole } from './lib/business-api';
 import AssistantPage from './components/AssistantPage';
 import BusinessOnboarding from './components/BusinessOnboarding';
+import DashboardPage from './components/DashboardPage';
 import OrdersPage from './components/OrdersPage';
 import ProductsPage from './components/ProductsPage';
 import TeamPage from './components/TeamPage';
@@ -99,8 +100,8 @@ export default function App() {
   const [businesses, setBusinesses] = useState<BusinessWithRole[]>([]);
   const [selectedBusiness, setSelectedBusiness] = useState<BusinessWithRole | null>(null);
   const [selectedBusinessModule, setSelectedBusinessModule] = useState<
-    'products' | 'assistant' | 'orders' | 'team'
-  >('products');
+    'dashboard' | 'products' | 'assistant' | 'orders' | 'team'
+  >('dashboard');
   const [businessLoading, setBusinessLoading] = useState<boolean>(false);
   const [businessError, setBusinessError] = useState<string>('');
   const [businessRetry, setBusinessRetry] = useState<number>(0);
@@ -330,7 +331,7 @@ export default function App() {
     const business = joinedBusiness ?? await refreshJoinedBusiness();
     if (!business) return;
     setSelectedBusiness(business);
-    setSelectedBusinessModule('team');
+    setSelectedBusinessModule('dashboard');
     setInvitationToken('');
     setInvitationRoute(null);
     setInvitationAccepted(false);
@@ -555,6 +556,14 @@ export default function App() {
                   <>
                     <div className="business-module-switch" role="group" aria-label="Business modules">
                       <button
+                        aria-pressed={selectedBusinessModule === 'dashboard'}
+                        className={selectedBusinessModule === 'dashboard' ? 'is-selected' : ''}
+                        onClick={() => setSelectedBusinessModule('dashboard')}
+                        type="button"
+                      >
+                        Dashboard
+                      </button>
+                      <button
                         aria-pressed={selectedBusinessModule === 'products'}
                         className={selectedBusinessModule === 'products' ? 'is-selected' : ''}
                         onClick={() => setSelectedBusinessModule('products')}
@@ -587,7 +596,12 @@ export default function App() {
                         Team
                       </button>
                     </div>
-                    {selectedBusinessModule === 'products' ? (
+                    {selectedBusinessModule === 'dashboard' ? (
+                      <DashboardPage
+                        user={user}
+                        business={selectedBusiness}
+                      />
+                    ) : selectedBusinessModule === 'products' ? (
                       <ProductsPage
                         user={user}
                         business={selectedBusiness}
@@ -650,7 +664,7 @@ export default function App() {
                           className="retry-btn"
                           onClick={() => {
                             setSelectedBusiness(business);
-                            setSelectedBusinessModule('products');
+                            setSelectedBusinessModule('dashboard');
                           }}
                           type="button"
                         >
