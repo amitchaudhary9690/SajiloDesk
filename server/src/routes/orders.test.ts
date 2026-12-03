@@ -795,3 +795,74 @@ test('minor-unit conversion rounds half-up and quote bodies cannot override pric
   );
   assert.equal(price.status, 400);
 });
+
+test('Staff creates a quote for an order', async (t) => {
+  const context = await setup();
+  t.after(context.server.close);
+
+  const { response, order } = await createQuote(
+    context.server.baseUrl,
+    'staff-token',
+    'staff-quote-key',
+  );
+  assert.equal(response.status, 201);
+  assert.equal(order.createdByUid, 'staff-uid');
+});
+
+test('Staff confirms and reserves an order', async (t) => {
+  const context = await setup();
+  t.after(context.server.close);
+  const { order } = await createQuote(
+    context.server.baseUrl,
+    'staff-token',
+    'staff-quote-confirm',
+  );
+
+  const response = await request(
+    context.server.baseUrl,
+    'business-one',
+    `/${order.orderId}/confirm`,
+    'POST',
+    'staff-token',
+    { confirmed: true },
+    'staff-confirm-key',
+  );
+  assert.equal(response.status, 200);
+  assert.equal(context.products.products.get('business-one:product-one')?.reservedQuantity, 2);
+});
+
+test('Staff fulfills a reserved order', async (t) => {
+  const context = await setup();
+  t.after(context.server.close);
+  const { order } = await createQuote(
+    context.server.baseUrl,
+    'staff-token',
+    'staff-quote-fulfill',
+  );
+  await request(
+    context.server.baseUrl,
+    'business-one',
+    `/${order.orderId}/confirm`,
+    'POST',
+    'staff-token',
+    { confirmed: true },
+    'staff-confirm-key',
+  );
+
+  const response = await request(
+    context.server.baseUrl,
+    'business-one',
+    `/${order.orderId}/fulfill`,
+    'POST',
+    'staff-token',
+    {},
+  );
+  assert.equal(response.status, 200);
+  const product = context.products.products.get('business-one:product-one');
+  assert.equal(product?.stockQuantity, 6);
+  assert.equal(product?.reservedQuantity, 0);
+
+  const updatedOrder = context.orders.orders.get(`business-one:${order.orderId}`);
+  assert.equal(updatedOrder?.status, 'fulfilled');
+  assert.equal(updatedOrder?.fulfilledByUid, 'staff-uid');
+});

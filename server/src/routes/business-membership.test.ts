@@ -699,3 +699,44 @@ test('concurrent invitation acceptance creates at most one membership', async (t
     1,
   );
 });
+
+test('Staff cannot change a member role through the route', async (t) => {
+  const store = createTestStore();
+  const server = await startTestServer(store);
+  t.after(server.close);
+
+  const response = await request(
+    server.baseUrl,
+    'staff',
+    'PATCH',
+    'business-one/members/admin-uid/role',
+    { role: 'owner' },
+  );
+
+  assert.equal(response.status, 403);
+  assert.deepEqual(await response.json(), {
+    success: false,
+    message: 'Insufficient business role',
+  });
+  assert.equal(await store.getMembershipRole('business-one', 'admin-uid'), 'admin');
+});
+
+test('Staff cannot remove a member through the route', async (t) => {
+  const store = createTestStore();
+  const server = await startTestServer(store);
+  t.after(server.close);
+
+  const response = await request(
+    server.baseUrl,
+    'staff',
+    'DELETE',
+    'business-one/members/viewer-uid',
+  );
+
+  assert.equal(response.status, 403);
+  assert.deepEqual(await response.json(), {
+    success: false,
+    message: 'Insufficient business role',
+  });
+  assert.equal(await store.getMembershipRole('business-one', 'viewer-uid'), 'viewer');
+});
