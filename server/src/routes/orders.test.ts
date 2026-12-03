@@ -13,6 +13,7 @@ import {
   type OrderStore,
 } from '../services/order-store';
 import type { ProductStore } from '../services/product-store';
+import type { AnalyticsStore } from '../services/analytics-store';
 import type {
   BusinessRecord,
   BusinessRole,
@@ -295,6 +296,12 @@ const tokens = new Map([
   ['other-token', 'other-uid'],
 ]);
 
+const unusedAnalyticsStore: AnalyticsStore = {
+  getOverview: async () => {
+    throw new Error('Analytics store is not used in order route tests');
+  },
+};
+
 async function startTestServer(
   businessStore: InMemoryBusinessStore,
   productStore: InMemoryProductStore,
@@ -309,7 +316,7 @@ async function startTestServer(
   app.use(express.json());
   app.use(
     '/api/businesses',
-    createBusinessesRouter(businessStore, authenticate, productStore, orderStore),
+    createBusinessesRouter(businessStore, authenticate, productStore, orderStore, unusedAnalyticsStore),
   );
   const server: Server = createServer(app);
   await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));

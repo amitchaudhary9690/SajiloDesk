@@ -1,8 +1,14 @@
-import { FieldValue, Timestamp, type Firestore, type Query } from "firebase-admin/firestore";
-import { AggregateField } from "firebase-admin/firestore";
+import { AggregateField, Timestamp, type Firestore, type Query } from "firebase-admin/firestore";
 import type { ProductStore } from "./product-store";
 import type { OrderStore } from "./order-store";
 import { logSafeFirestoreError } from "../utils/safe-error-diagnostic";
+
+function requireNonNegativeSafeInteger(value: unknown): number {
+  if (typeof value !== "number" || !Number.isSafeInteger(value) || value < 0) {
+    throw new Error("Invalid analytics aggregate.");
+  }
+  return value;
+}
 
 export interface AnalyticsOverviewFilters {
   startDate?: string;
@@ -80,26 +86,9 @@ export class FirestoreAnalyticsStore implements AnalyticsStore {
     businessId: string,
     filters: AnalyticsOverviewFilters,
   ): Promise<AnalyticsOverviewResult> {
-    // Products and inventory: current snapshot (not date-filtered)
-    const productsSnapshot = await this.runFirestoreOperation(
-      "analytics.products.list",
-      () => this.productsCollection(businessId).get(),
-    );
-
-    let totalStockQuantity = 0;
-    let totalReservedQuantity = 0;
-    for (const doc of productsSnapshot.docs) {
-      const data = doc.data();
-      totalStockQuantity += data.stockQuantity ?? 0;
-      totalReservedQuantity += data.reservedQuantity ?? 0;
-    }
-    const totalProducts = productsSnapshot.docs.length;
-    const availableQuantity = totalStockQuantity - totalReservedQuantity;
-
-    // Orders: use aggregation queries
+    // Product and inventory totals are current snapshots, not date-filtered.
+    const productsQuery = this.productsCollection(businessId);
     const ordersCol = this.ordersCollection(businessId);
-
-    // Build base query for orders filtered by createdAt
     let ordersQuery = ordersCol as Query;
 
     if (filters.startDate || filters.endDate) {
@@ -111,28 +100,9 @@ export class FirestoreAnalyticsStore implements AnalyticsStore {
       }
     }
 
-    // Total orders count
-    const totalOrdersAgg = await this.runFirestoreOperation(
-      "analytics.orders.count",
-      () => ordersQuery.aggregate({ total: AggregateField.count() }).get(),
-    );
-    const totalOrders = totalOrdersAgg.data().total ?? 0;
-
-    // Status counts - run separate aggregations for each status to avoid missing documents
     const statuses = ["pending_confirmation", "reserved", "cancelled", "fulfilled"] as const;
-    const statusCounts: Record<string, number> = {};
-
-    for (const status of statuses) {
-      let statusQuery = ordersQuery.where("status", "==", status);
-      const statusAgg = await this.runFirestoreOperation(
-        `analytics.orders.count.${status}`,
-        () => statusQuery.aggregate({ count: AggregateField.count() }).get(),
-      );
-      statusCounts[status] = statusAgg.data().count ?? 0;
-    }
-
-    // Revenue: fulfilled orders filtered by fulfilledAt (not createdAt)
-    let revenueQuery = ordersCol.where("status", "==", "fulfilled") as Query;
+    const revenueQueryBase = ordersCol.where("status", "==", "fulfilled");
+    let revenueQuery: Query = revenueQueryBase;
     if (filters.startDate || filters.endDate) {
       if (filters.startDate) {
         revenueQuery = revenueQuery.where("fulfilledAt", ">=", Timestamp.fromDate(new Date(filters.startDate)));
@@ -142,26 +112,87 @@ export class FirestoreAnalyticsStore implements AnalyticsStore {
       }
     }
 
-    const revenueAgg = await this.runFirestoreOperation(
-      "analytics.revenue.sum",
-      () => revenueQuery.aggregate({ total: AggregateField.sum("totalMinor") }).get(),
-    );
-    const totalRevenueMinor = revenueAgg.data().total ?? 0;
+    const getStatusCount = (status: (typeof statuses)[number]) =>
+      this.runFirestoreOperation(
+        `analytics.orders.count.${status}`,
+        async () => {
+          const result = await ordersQuery
+            .where("status", "==", status)
+            .aggregate({ count: AggregateField.count() })
+            .get();
+          return requireNonNegativeSafeInteger(result.data().count);
+        },
+      );
+
+    const [
+      productTotals,
+      totalOrders,
+      pendingConfirmationCount,
+      reservedCount,
+      cancelledCount,
+      fulfilledCount,
+      totalRevenueMinor,
+    ] = await Promise.all([
+      this.runFirestoreOperation(
+        "analytics.products.aggregate",
+        async () => {
+          const result = await productsQuery.aggregate({
+            productCount: AggregateField.count(),
+            totalStockQuantity: AggregateField.sum("stockQuantity"),
+            totalReservedQuantity: AggregateField.sum("reservedQuantity"),
+          }).get();
+          const data = result.data();
+          const totalStockQuantity = requireNonNegativeSafeInteger(data.totalStockQuantity);
+          const totalReservedQuantity = requireNonNegativeSafeInteger(data.totalReservedQuantity);
+          const availableQuantity = requireNonNegativeSafeInteger(
+            totalStockQuantity - totalReservedQuantity,
+          );
+          return {
+            totalProducts: requireNonNegativeSafeInteger(data.productCount),
+            totalStockQuantity,
+            totalReservedQuantity,
+            availableQuantity,
+          };
+        },
+      ),
+      this.runFirestoreOperation(
+        "analytics.orders.count",
+        async () => {
+          const result = await ordersQuery
+            .aggregate({ total: AggregateField.count() })
+            .get();
+          return requireNonNegativeSafeInteger(result.data().total);
+        },
+      ),
+      getStatusCount("pending_confirmation"),
+      getStatusCount("reserved"),
+      getStatusCount("cancelled"),
+      getStatusCount("fulfilled"),
+      this.runFirestoreOperation(
+        "analytics.revenue.sum",
+        async () => {
+          const result = await revenueQuery
+            .aggregate({ total: AggregateField.sum("totalMinor") })
+            .get();
+          return requireNonNegativeSafeInteger(result.data().total);
+        },
+      ),
+    ]);
 
     return {
-      products: { total: totalProducts },
+      products: { total: productTotals.totalProducts },
       inventory: {
-        totalStockQuantity,
-        totalReservedQuantity,
-        availableQuantity,
+        totalStockQuantity: productTotals.totalStockQuantity,
+        totalReservedQuantity: productTotals.totalReservedQuantity,
+        availableQuantity: productTotals.availableQuantity,
       },
       orders: {
         total: totalOrders,
         byStatus: {
-          pending_confirmation: statusCounts.pending_confirmation ?? 0,
-          reserved: statusCounts.reserved ?? 0,
-          cancelled: statusCounts.cancelled ?? 0,
-          fulfilled: statusCounts.fulfilled ?? 0,
+          pending_confirmation: pendingConfirmationCount,
+          reserved: reservedCount,
+          cancelled: cancelledCount,
+          fulfilled: fulfilledCount,
         },
       },
       revenue: {
