@@ -13,6 +13,7 @@ import {
 import type { ProductStore } from "../services/product-store";
 import type { OrderStore } from "../services/order-store";
 import type { AnalyticsStore } from "../services/analytics-store";
+import type { CustomerStore } from "../services/customer-store";
 import { getSafeErrorDiagnostic } from "../utils/safe-error-diagnostic";
 import type {
   BusinessRecord,
@@ -59,6 +60,16 @@ const unusedAnalyticsStore: AnalyticsStore = {
   getOverview: async () => {
     throw new Error("Analytics store is not used in business route tests.");
   },
+};
+
+const unusedCustomerStore: CustomerStore = {
+  createCustomer: async () => {
+    throw new Error("Customer store is not used in business route tests.");
+  },
+  listCustomers: async () => [],
+  getCustomer: async () => null,
+  updateCustomer: async () => null,
+  archiveCustomer: async () => {},
 };
 
 type TestToken = "user-one-token" | "user-two-token";
@@ -124,6 +135,7 @@ async function startTestServer(store: BusinessStore): Promise<TestServer> {
       unusedProductStore,
       unusedOrderStore,
       unusedAnalyticsStore,
+      unusedCustomerStore,
     ),
   );
 

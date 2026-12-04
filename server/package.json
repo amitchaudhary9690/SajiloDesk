@@ -5,7 +5,7 @@
   "scripts": {
     "dev": "tsx watch src/index.ts",
     "build": "tsc",
-    "test": "tsx --test src/routes/businesses.test.ts src/routes/business-membership.test.ts src/routes/products.test.ts src/routes/orders.test.ts src/routes/analytics.test.ts src/services/analytics-store.test.ts src/services/order-store.test.ts src/routes/assistant.test.ts src/services/fallback-ai-provider.test.ts src/services/gemini-provider.test.ts",
+    "test": "tsx --test src/routes/businesses.test.ts src/routes/business-membership.test.ts src/routes/products.test.ts src/routes/orders.test.ts src/routes/analytics.test.ts src/services/analytics-store.test.ts src/services/order-store.test.ts src/routes/assistant.test.ts src/services/fallback-ai-provider.test.ts src/services/gemini-provider.test.ts src/services/customer-store.test.ts src/routes/customers.test.ts",
     "test:emulator": "tsx --test src/services/order-store.emulator.test.ts src/services/business-membership-store.emulator.test.ts src/services/analytics-store.emulator.test.ts",
     "diagnose:firestore": "tsx src/scripts/firestore-diagnostic.ts",
     "start": "node dist/index.js"

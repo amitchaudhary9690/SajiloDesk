@@ -11,6 +11,7 @@ import {
 } from "../services/product-store";
 import type { OrderStore } from "../services/order-store";
 import type { AnalyticsStore } from "../services/analytics-store";
+import type { CustomerStore } from "../services/customer-store";
 import type { BusinessRecord, BusinessRole, BusinessWithRole, CreateBusinessInput } from "../types/business";
 import type { CreateProductInput, ProductRecord, UpdateProductInput } from "../types/product";
 
@@ -136,6 +137,16 @@ const unusedAnalyticsStore: AnalyticsStore = {
   },
 };
 
+const unusedCustomerStore: CustomerStore = {
+  createCustomer: async () => {
+    throw new Error("Customer store is not used in product route tests.");
+  },
+  listCustomers: async () => [],
+  getCustomer: async () => null,
+  updateCustomer: async () => null,
+  archiveCustomer: async () => {},
+};
+
 interface TestServer {
   server: Server;
   baseUrl: string;
@@ -165,7 +176,7 @@ async function startTestServer(
   app.use(express.json());
   app.use(
     "/api/businesses",
-    createBusinessesRouter(businessStore, authenticate, productStore, unusedOrderStore, unusedAnalyticsStore),
+    createBusinessesRouter(businessStore, authenticate, productStore, unusedOrderStore, unusedAnalyticsStore, unusedCustomerStore),
   );
 
   const server = createServer(app);

@@ -6,6 +6,8 @@ import type { ProductStore } from "../services/product-store";
 import { createProductsRouter } from "./products";
 import type { OrderStore } from "../services/order-store";
 import { createOrdersRouter } from "./orders";
+import type { CustomerStore } from "../services/customer-store";
+import { createCustomersRouter } from "./customers";
 import type { AnalyticsStore } from "../services/analytics-store";
 import { createAnalyticsRouter } from "./analytics";
 
@@ -15,12 +17,14 @@ export const createBusinessesRouter = (
   productStore: ProductStore,
   orderStore: OrderStore,
   analyticsStore: AnalyticsStore,
+  customerStore: CustomerStore,
 ) => {
   const router = Router();
   router.use(authenticate);
 
   router.use("/:businessId/products", createProductsRouter(productStore, store));
   router.use("/:businessId/orders", createOrdersRouter(orderStore, store));
+  router.use("/:businessId/customers", createCustomersRouter(customerStore, store));
   router.use("/:businessId/analytics", createAnalyticsRouter(analyticsStore, store));
 
   router.get("/", async (req, res) => {

@@ -14,6 +14,7 @@ import {
 } from '../services/order-store';
 import type { ProductStore } from '../services/product-store';
 import type { AnalyticsStore } from '../services/analytics-store';
+import type { CustomerStore } from '../services/customer-store';
 import type {
   BusinessRecord,
   BusinessRole,
@@ -302,6 +303,16 @@ const unusedAnalyticsStore: AnalyticsStore = {
   },
 };
 
+const unusedCustomerStore: CustomerStore = {
+  createCustomer: async () => {
+    throw new Error("Customer store is not used in order route tests.");
+  },
+  listCustomers: async () => [],
+  getCustomer: async () => null,
+  updateCustomer: async () => null,
+  archiveCustomer: async () => {},
+};
+
 async function startTestServer(
   businessStore: InMemoryBusinessStore,
   productStore: InMemoryProductStore,
@@ -316,7 +327,7 @@ async function startTestServer(
   app.use(express.json());
   app.use(
     '/api/businesses',
-    createBusinessesRouter(businessStore, authenticate, productStore, orderStore, unusedAnalyticsStore),
+    createBusinessesRouter(businessStore, authenticate, productStore, orderStore, unusedAnalyticsStore, unusedCustomerStore),
   );
   const server: Server = createServer(app);
   await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));

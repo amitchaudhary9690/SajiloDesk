@@ -15,6 +15,7 @@ import { GeminiProvider } from "./services/gemini-provider";
 import { OpenAIProvider } from "./services/openai-provider";
 import { FirestoreOrderStore } from "./services/order-store";
 import { FirestoreProductStore } from "./services/product-store";
+import { FirestoreCustomerStore } from "./services/customer-store";
 import { FirestoreAnalyticsStore } from "./services/analytics-store";
 import { getSafeErrorDiagnostic } from "./utils/safe-error-diagnostic";
 
@@ -27,6 +28,7 @@ const businessStore = new FirestoreBusinessStore(adminDb, adminProjectId);
 const businessMembershipStore = new FirestoreBusinessMembershipStore(adminDb, adminProjectId);
 const productStore = new FirestoreProductStore(adminDb, adminProjectId);
 const orderStore = new FirestoreOrderStore(adminDb, adminProjectId);
+const customerStore = new FirestoreCustomerStore(adminDb);
 const analyticsStore = new FirestoreAnalyticsStore(adminDb, productStore, orderStore, adminProjectId);
 const geminiProvider = new GeminiProvider();
 if (!geminiProvider.isConfigured()) {
@@ -85,6 +87,7 @@ app.use(
     productStore,
     orderStore,
     analyticsStore,
+    customerStore,
   ),
 );
 
