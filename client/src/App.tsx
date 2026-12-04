@@ -11,6 +11,7 @@ import { auth } from './lib/firebase';
 import { getUserBusinesses, type BusinessWithRole } from './lib/business-api';
 import AssistantPage from './components/AssistantPage';
 import BusinessOnboarding from './components/BusinessOnboarding';
+import CustomersPage from './components/CustomersPage';
 import DashboardPage from './components/DashboardPage';
 import OrdersPage from './components/OrdersPage';
 import ProductsPage from './components/ProductsPage';
@@ -100,7 +101,7 @@ export default function App() {
   const [businesses, setBusinesses] = useState<BusinessWithRole[]>([]);
   const [selectedBusiness, setSelectedBusiness] = useState<BusinessWithRole | null>(null);
   const [selectedBusinessModule, setSelectedBusinessModule] = useState<
-    'dashboard' | 'products' | 'assistant' | 'orders' | 'team'
+    'dashboard' | 'products' | 'assistant' | 'orders' | 'team' | 'customers'
   >('dashboard');
   const [businessLoading, setBusinessLoading] = useState<boolean>(false);
   const [businessError, setBusinessError] = useState<string>('');
@@ -572,6 +573,14 @@ export default function App() {
                         Products
                       </button>
                       <button
+                        aria-pressed={selectedBusinessModule === 'customers'}
+                        className={selectedBusinessModule === 'customers' ? 'is-selected' : ''}
+                        onClick={() => setSelectedBusinessModule('customers')}
+                        type="button"
+                      >
+                        Customers
+                      </button>
+                      <button
                         aria-pressed={selectedBusinessModule === 'assistant'}
                         className={selectedBusinessModule === 'assistant' ? 'is-selected' : ''}
                         onClick={() => setSelectedBusinessModule('assistant')}
@@ -615,6 +624,12 @@ export default function App() {
                       />
                     ) : selectedBusinessModule === 'orders' ? (
                       <OrdersPage
+                        user={user}
+                        business={selectedBusiness}
+                        onBack={() => setSelectedBusiness(null)}
+                      />
+                    ) : selectedBusinessModule === 'customers' ? (
+                      <CustomersPage
                         user={user}
                         business={selectedBusiness}
                         onBack={() => setSelectedBusiness(null)}

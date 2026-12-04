@@ -230,6 +230,16 @@
   color: #fff;
 }
 
+@media (max-width: 700px) {
+  .business-module-switch {
+    flex-wrap: wrap;
+  }
+
+  .business-module-switch button {
+    flex: 1 1 130px;
+  }
+}
+
 .status-title {
   font-size: 18px;
   margin-bottom: 12px;
