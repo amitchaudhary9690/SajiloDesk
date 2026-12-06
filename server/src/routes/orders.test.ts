@@ -23,6 +23,11 @@ import type {
 } from '../types/business';
 import type { ProductRecord } from '../types/product';
 import type {
+  CreateCustomerInput,
+  CustomerRecord,
+  CustomerListFilters,
+} from '../types/customer';
+import type {
   CreateOrderQuoteInput,
   OrderRecord,
 } from '../types/order';
@@ -307,10 +312,10 @@ const unusedCustomerStore: CustomerStore = {
   createCustomer: async () => {
     throw new Error("Customer store is not used in order route tests.");
   },
-  listCustomers: async () => [],
-  getCustomer: async () => null,
-  updateCustomer: async () => null,
-  archiveCustomer: async () => {},
+  listCustomers: async (_businessId: string, _filters: CustomerListFilters): Promise<CustomerRecord[]> => [],
+  getCustomer: async (_businessId: string, _customerId: string): Promise<CustomerRecord | null> => null,
+  updateCustomer: async (_businessId: string, _customerId: string, _uid: string, _input: Partial<CreateCustomerInput>): Promise<CustomerRecord | null> => null,
+  archiveCustomer: async (_businessId: string, _customerId: string, _uid: string): Promise<void> => {},
 };
 
 async function startTestServer(

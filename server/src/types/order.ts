@@ -17,6 +17,7 @@ export interface OrderCustomer {
 export interface CreateOrderQuoteInput {
   items: OrderItemInput[];
   customer?: OrderCustomer;
+  customerId?: string;
 }
 
 export interface OrderItem {
@@ -36,6 +37,7 @@ export interface OrderRecord {
   currency: 'NPR';
   totalMinor: number;
   customer?: OrderCustomer;
+  customerId?: string;
   createdByUid: string;
   createdAt: string;
   updatedAt: string;

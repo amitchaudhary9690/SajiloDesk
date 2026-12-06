@@ -71,7 +71,8 @@ function canonicalFingerprint(input: CreateOrderQuoteInput): string {
   );
   return hash(JSON.stringify({
     items,
-    customer: input.customer ?? null,
+    customer: input.customerId === undefined ? input.customer ?? null : null,
+    ...(input.customerId === undefined ? {} : { customerId: input.customerId }),
   }));
 }
 
@@ -103,6 +104,47 @@ export class FirestoreOrderStore implements OrderStore {
 
   private products(businessId: string) {
     return this.db.collection('businesses').doc(businessId).collection('products');
+  }
+
+  private customers(businessId: string) {
+    return this.db.collection('businesses').doc(businessId).collection('customers');
+  }
+
+  private customerSnapshotFromDocument(
+    snapshot: FirebaseFirestore.DocumentSnapshot,
+    businessId: string,
+    customerId: string,
+  ): OrderRecord['customer'] {
+    const data = snapshot.data();
+    if (
+      !snapshot.exists ||
+      !data ||
+      data.businessId !== businessId ||
+      data.customerId !== customerId ||
+      data.archivedAt !== null
+    ) {
+      throw new OrderConflictError('This customer is unavailable. Refresh the quote.');
+    }
+
+    const name = typeof data.name === 'string' && data.name.trim()
+      ? data.name.trim()
+      : undefined;
+    const phone = typeof data.phone === 'string' && data.phone.trim()
+      ? data.phone.trim()
+      : undefined;
+    const email = typeof data.email === 'string' && data.email.trim()
+      ? data.email.trim()
+      : undefined;
+    const contact = phone ?? email;
+
+    if (!name && !contact) {
+      throw new OrderConflictError('This customer has no usable details. Refresh the quote.');
+    }
+
+    return {
+      ...(name === undefined ? {} : { name }),
+      ...(contact === undefined ? {} : { contact }),
+    };
   }
 
   private timestampToIso(value: unknown): string {
@@ -243,12 +285,20 @@ export class FirestoreOrderStore implements OrderStore {
           input,
           transaction,
         );
+        const customerSnapshot = input.customerId === undefined
+          ? input.customer
+          : this.customerSnapshotFromDocument(
+              await transaction.get(this.customers(businessId).doc(input.customerId)),
+              businessId,
+              input.customerId,
+            );
         const order: Omit<OrderRecord, 'createdAt' | 'updatedAt' | 'orderId'> = {
           status: 'pending_confirmation',
           items,
           currency: 'NPR',
           totalMinor,
-          ...(input.customer === undefined ? {} : { customer: input.customer }),
+          ...(customerSnapshot === undefined ? {} : { customer: customerSnapshot }),
+          ...(input.customerId === undefined ? {} : { customerId: input.customerId }),
           createdByUid: uid,
           idempotencyKey,
           requestFingerprint: fingerprint,

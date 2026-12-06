@@ -14,6 +14,7 @@ import {
   type OrderStatus,
 } from '../lib/order-api';
 import { listProducts, type Product } from '../lib/product-api';
+import { listCustomers, type Customer } from '../lib/customer-api';
 import './OrdersPage.css';
 
 interface OrdersPageProps {
@@ -93,6 +94,8 @@ function orderFingerprint(input: CreateOrderQuoteInput): string {
   });
 }
 
+const MAX_CUSTOMER_PAGE_SIZE = 50;
+
 export default function OrdersPage({ user, business, onBack }: OrdersPageProps) {
   const [orders, setOrders] = useState<Order[]>([]);
   const [loadingOrders, setLoadingOrders] = useState(true);
@@ -110,6 +113,13 @@ export default function OrdersPage({ user, business, onBack }: OrdersPageProps) 
   const [quantities, setQuantities] = useState<Record<string, string>>({});
   const [customerName, setCustomerName] = useState('');
   const [customerContact, setCustomerContact] = useState('');
+  const [customerId, setCustomerId] = useState<string | undefined>(undefined);
+  const [customers, setCustomers] = useState<Customer[]>([]);
+  const [loadingCustomers, setLoadingCustomers] = useState(false);
+  const [customerCursor, setCustomerCursor] = useState<string | null>(null);
+  const [customerError, setCustomerError] = useState('');
+  const [hasMoreCustomers, setHasMoreCustomers] = useState(true);
+  const customerRequestId = useRef(0);
   const [quoteError, setQuoteError] = useState('');
   const [quoteNotice, setQuoteNotice] = useState('');
   const [quoteValidationIssues, setQuoteValidationIssues] = useState<
@@ -171,6 +181,10 @@ export default function OrdersPage({ user, business, onBack }: OrdersPageProps) 
     [filter, orders],
   );
 
+  useEffect(() => {
+    customerRequestId.current += 1;
+  }, [business.businessId]);
+
   const refreshProducts = useCallback(async (): Promise<{
     products: Product[] | null;
     error: string | null;
@@ -223,24 +237,56 @@ export default function OrdersPage({ user, business, onBack }: OrdersPageProps) 
   };
 
   const openQuoteComposer = async (sourceOrder?: Order) => {
+    const requestId = ++customerRequestId.current;
     setQuoteComposerOpen(true);
     setQuoteError('');
     setQuoteNotice('');
     setQuoteValidationIssues([]);
     setProductError('');
     setSuccessMessage('');
+    setCustomerError('');
+    setCustomers([]);
+    setCustomerCursor(null);
+    setHasMoreCustomers(true);
+    setCustomerId(undefined);
     setQuantities(sourceOrder
       ? Object.fromEntries(sourceOrder.items.map((item) => [item.productId, String(item.quantity)]))
       : {});
-    setCustomerName(sourceOrder?.customer?.name ?? '');
-    setCustomerContact(sourceOrder?.customer?.contact ?? '');
+    const preservedName = customerName;
+    const preservedContact = customerContact;
+    setCustomerName(sourceOrder?.customer?.name ?? preservedName);
+    setCustomerContact(sourceOrder?.customer?.contact ?? preservedContact);
     quoteAttempt.current = null;
-    const result = await refreshProducts();
-    if (result.error) {
-      setQuoteError(result.error);
-    } else if (sourceOrder && result.products) {
+    const [productsResult, customersResult] = await Promise.all([
+      refreshProducts(),
+      (async () => {
+        setLoadingCustomers(true);
+        setCustomerError('');
+        try {
+          const response = await listCustomers(user, business.businessId, {
+            limit: MAX_CUSTOMER_PAGE_SIZE,
+          });
+          if (customerRequestId.current !== requestId) return { customers: null, error: null };
+          setCustomers(response.customers);
+          setCustomerCursor(response.customers.length === MAX_CUSTOMER_PAGE_SIZE ? response.customers[response.customers.length - 1].customerId : null);
+          setHasMoreCustomers(response.customers.length === MAX_CUSTOMER_PAGE_SIZE);
+          return { customers: response.customers, error: null };
+        } catch (error: unknown) {
+          if (customerRequestId.current !== requestId) return { customers: null, error: null };
+          const message = getErrorMessage(error, 'Unable to load customers.');
+          setCustomerError(message);
+          return { customers: null, error: message };
+        } finally {
+          if (customerRequestId.current === requestId) setLoadingCustomers(false);
+        }
+      })(),
+    ]);
+    if (customerRequestId.current !== requestId) return;
+    if (productsResult.error) {
+      setQuoteError(productsResult.error);
+    } else if (sourceOrder && productsResult.products) {
       const activeProductIds = new Set(
-        result.products.filter((product) => product.isActive)
+        productsResult.products.filter((product) => product.isActive)
           .map((product) => product.productId),
       );
       const unavailableItems = sourceOrder.items.filter(
@@ -252,6 +298,10 @@ export default function OrdersPage({ user, business, onBack }: OrdersPageProps) 
         );
       }
     }
+    if (customersResult.error) {
+      setCustomerName(preservedName);
+      setCustomerContact(preservedContact);
+    }
   };
 
   const closeQuoteComposer = () => {
@@ -260,7 +310,31 @@ export default function OrdersPage({ user, business, onBack }: OrdersPageProps) 
     setQuoteNotice('');
     setQuoteValidationIssues([]);
     setProductError('');
+    setCustomerError('');
+    setCustomers([]);
+    setCustomerCursor(null);
+    setHasMoreCustomers(true);
+    setCustomerId(undefined);
+    customerRequestId.current += 1;
     quoteAttempt.current = null;
+  };
+
+  const loadMoreCustomers = async () => {
+    if (loadingCustomers || !hasMoreCustomers || !customerCursor) return;
+    setLoadingCustomers(true);
+    try {
+      const response = await listCustomers(user, business.businessId, {
+        limit: MAX_CUSTOMER_PAGE_SIZE,
+        cursor: customerCursor,
+      });
+      setCustomers((current) => [...current, ...response.customers]);
+      setCustomerCursor(response.customers.length === MAX_CUSTOMER_PAGE_SIZE ? response.customers[response.customers.length - 1].customerId : null);
+      setHasMoreCustomers(response.customers.length === MAX_CUSTOMER_PAGE_SIZE);
+    } catch (error: unknown) {
+      setCustomerError(getErrorMessage(error, 'Unable to load customers.'));
+    } finally {
+      setLoadingCustomers(false);
+    }
   };
 
   const submitQuote = async (event: FormEvent<HTMLFormElement>) => {
@@ -294,6 +368,11 @@ export default function OrdersPage({ user, business, onBack }: OrdersPageProps) 
 
     const name = customerName.trim();
     const contact = customerContact.trim();
+
+    if (customerId && !selectedCustomer) {
+      setQuoteError('The selected customer is no longer available. Please choose another or enter manually.');
+      return;
+    }
     const customer = name || contact
       ? {
           ...(name ? { name } : {}),
@@ -303,6 +382,7 @@ export default function OrdersPage({ user, business, onBack }: OrdersPageProps) 
     const input: CreateOrderQuoteInput = {
       items,
       ...(customer ? { customer } : {}),
+      ...(customerId && !customer ? { customerId } : {}),
     };
     const fingerprint = orderFingerprint(input);
 
@@ -334,6 +414,7 @@ export default function OrdersPage({ user, business, onBack }: OrdersPageProps) 
       setQuantities({});
       setCustomerName('');
       setCustomerContact('');
+      setCustomerId(undefined);
     } catch (error: unknown) {
       const message = getErrorMessage(error, 'Unable to create the quote.');
       setQuoteError(message);
@@ -438,6 +519,7 @@ export default function OrdersPage({ user, business, onBack }: OrdersPageProps) 
     }
   };
 
+  const selectedCustomer = customers.find((c) => c.customerId === customerId);
   const selectedOrderIsStale = selectedOrder !== null &&
     staleQuoteIds.has(selectedOrder.orderId);
   const quotePreviewTotal = products.reduce((total, product) => {
@@ -601,6 +683,39 @@ export default function OrdersPage({ user, business, onBack }: OrdersPageProps) 
                   </div>
                 );
               })}
+            </div>
+          )}
+
+          {customers.length > 0 && (
+            <div className="orders-customer-selector">
+              <label>
+                Or select existing customer
+                <select
+                  value={customerId ?? ''}
+                  onChange={(event) => {
+                    setCustomerId(event.target.value || undefined);
+                    setQuoteError('');
+                    setQuoteValidationIssues([]);
+                  }}
+                  disabled={savingQuote}
+                >
+                  <option value="">-- Select a customer --</option>
+                  {customers.map((cust) => (
+                    <option key={cust.customerId} value={cust.customerId}>
+                      {cust.name ?? 'Unnamed'} {cust.phone ? `(${cust.phone})` : ''}{" "}
+                      {cust.email ? `<${cust.email}>` : ''}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              {hasMoreCustomers && (
+                <button className="orders-button" type="button" onClick={loadMoreCustomers} disabled={loadingCustomers}>
+                  {loadingCustomers ? 'Loading...' : 'Load more customers'}
+                </button>
+              )}
+              {customerError && (
+                <div className="orders-quote-warning" role="alert">{customerError}</div>
+              )}
             </div>
           )}
 

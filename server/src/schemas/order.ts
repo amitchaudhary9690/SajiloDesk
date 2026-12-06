@@ -19,6 +19,16 @@ export const orderCustomerSchema = z.object({
   message: 'Customer name or contact is required when customer details are provided.',
 });
 
+const orderCustomerSnapshotSchema = z.object({
+  name: z.string().trim().min(1).max(120).optional(),
+  contact: z.string().trim().min(1).max(254).optional(),
+}).strict().refine((customer) => customer.name !== undefined || customer.contact !== undefined, {
+  message: 'Customer name or contact is required when customer details are provided.',
+});
+
+export const customerIdSchema = z.string().trim().min(1).max(128)
+  .regex(/^[A-Za-z0-9_-]+$/);
+
 export const createOrderQuoteSchema = z.object({
   items: z.array(z.object({
     productId: productIdSchema,
@@ -28,7 +38,11 @@ export const createOrderQuoteSchema = z.object({
     { message: 'Each product may only appear once.' },
   ),
   customer: orderCustomerSchema.optional(),
-}).strict();
+  customerId: customerIdSchema.optional(),
+}).strict().refine((data) => !(data.customer !== undefined && data.customerId !== undefined), {
+  message: 'Cannot supply both customer details and a customer ID. Provide one or the other.',
+  path: ['customer'],
+});
 
 export const confirmOrderSchema = z.object({
   confirmed: z.literal(true),
@@ -56,7 +70,8 @@ export const orderRecordSchema = z.object({
   }).strict()).min(1).max(50),
   currency: z.literal('NPR'),
   totalMinor: minorAmountSchema,
-  customer: orderCustomerSchema.optional(),
+  customer: orderCustomerSnapshotSchema.optional(),
+  customerId: customerIdSchema.optional(),
   createdByUid: z.string().min(1).max(128),
   createdAt: z.string().datetime(),
   updatedAt: z.string().datetime(),

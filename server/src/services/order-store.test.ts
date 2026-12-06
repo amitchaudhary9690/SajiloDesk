@@ -212,6 +212,13 @@ test('Firestore order store prices quotes from product documents and defaults le
   assert.equal(result.order.items[0].productName, 'Himalayan Tea');
   assert.equal(result.order.items[0].unitPriceMinor, 25050);
   assert.equal(result.order.totalMinor, 50100);
+  assert.equal(
+    result.order.requestFingerprint,
+    createHashForTest(JSON.stringify({
+      items: [{ productId: 'product-one', quantity: 2 }],
+      customer: null,
+    })),
+  );
   assert.equal(db.records.get('businesses/business-one/products/product-one')?.reservedQuantity, undefined);
   assert.equal(result.order.status, 'pending_confirmation');
   assert.equal((await store.listOrders('business-one')).length, 1);
@@ -334,4 +341,158 @@ test('concurrent confirmations cannot reserve the same last unit in the transact
   assert.equal(results.filter((result) => result.status === 'fulfilled').length, 1);
   assert.equal(results.filter((result) => result.status === 'rejected').length, 1);
   assert.equal(product?.reservedQuantity, 1);
+});
+
+test('quote creation with customerId works and snapshots customer details', async () => {
+  const { db, store } = fixture();
+  db.seed('businesses/business-one/customers/cust-one', {
+    customerId: 'cust-one',
+    businessId: 'business-one',
+    name: 'Ram Sharma',
+    phone: '9841000000',
+    email: 'ram@example.com',
+    archivedAt: null,
+  });
+
+  const result = await store.createQuote('business-one', 'owner-uid', 'quote-key-cust', {
+    items: [{ productId: 'product-one', quantity: 1 }],
+    customerId: 'cust-one',
+    customer: { name: 'Client supplied name', contact: 'client@example.com' },
+  });
+
+  assert.equal(result.order.customerId, 'cust-one');
+  assert.equal(result.order.customer?.name, 'Ram Sharma');
+  assert.equal(result.order.customer?.contact, '9841000000');
+});
+
+test('email-only customer snapshots email as contact', async () => {
+  const { db, store } = fixture();
+  const email = `${'a'.repeat(60)}@${'b'.repeat(60)}.${'c'.repeat(60)}.test`;
+  db.seed('businesses/business-one/customers/cust-email', {
+    customerId: 'cust-email',
+    businessId: 'business-one',
+    email,
+    archivedAt: null,
+  });
+
+  const result = await store.createQuote('business-one', 'owner-uid', 'quote-key-email', {
+    items: [{ productId: 'product-one', quantity: 1 }],
+    customerId: 'cust-email',
+  });
+
+  assert.equal(result.order.customer?.contact, email);
+});
+
+test('quote creation with missing customerId fails', async () => {
+  const { store } = fixture();
+  await assert.rejects(
+    store.createQuote('business-one', 'owner-uid', 'quote-key-missing-cust', {
+      items: [{ productId: 'product-one', quantity: 1 }],
+      customerId: 'non-existent',
+    }),
+    OrderConflictError,
+  );
+});
+
+test('quote creation with archived customerId fails', async () => {
+  const { db, store } = fixture();
+  db.seed('businesses/business-one/customers/cust-archived', {
+    customerId: 'cust-archived',
+    businessId: 'business-one',
+    name: 'Archived Customer',
+    archivedAt: '2026-01-01T00:00:00Z',
+  });
+  await assert.rejects(
+    store.createQuote('business-one', 'owner-uid', 'quote-key-archived-cust', {
+      items: [{ productId: 'product-one', quantity: 1 }],
+      customerId: 'cust-archived',
+    }),
+    OrderConflictError,
+  );
+});
+
+test('quote creation with customerId from another business fails', async () => {
+  const { db, store } = fixture();
+  db.seed('businesses/business-two/customers/cust-other-biz', {
+    customerId: 'cust-other-biz',
+    businessId: 'business-two',
+    name: 'Other Biz Customer',
+    archivedAt: null,
+  });
+  await assert.rejects(
+    store.createQuote('business-one', 'owner-uid', 'quote-key-other-biz-cust', {
+      items: [{ productId: 'product-one', quantity: 1 }],
+      customerId: 'cust-other-biz',
+    }),
+    OrderConflictError,
+  );
+});
+
+test('customer snapshot remains unchanged after source customer changes', async () => {
+  const { db, store } = fixture();
+  const customerPath = 'businesses/business-one/customers/cust-snapshot';
+  db.seed(customerPath, {
+    customerId: 'cust-snapshot',
+    businessId: 'business-one',
+    name: 'Original Name',
+    phone: '9800000000',
+    archivedAt: null,
+  });
+
+  const created = await store.createQuote('business-one', 'owner-uid', 'quote-key-snap', {
+    items: [{ productId: 'product-one', quantity: 1 }],
+    customerId: 'cust-snapshot',
+  });
+
+  const record = db.records.get(customerPath);
+  if (record) {
+    record.name = 'Changed Name';
+  }
+
+  const fetched = await store.getOrder('business-one', created.order.orderId);
+
+  assert.equal(fetched?.customer?.name, 'Original Name');
+});
+
+test('same idempotency key with different customerId fails', async () => {
+  const { db, store } = fixture();
+  db.seed('businesses/business-one/customers/cust-a', {
+    customerId: 'cust-a',
+    businessId: 'business-one',
+    name: 'Customer A',
+    archivedAt: null,
+  });
+  db.seed('businesses/business-one/customers/cust-b', {
+    customerId: 'cust-b',
+    businessId: 'business-one',
+    name: 'Customer B',
+    archivedAt: null,
+  });
+
+  const inputA = {
+    items: [{ productId: 'product-one', quantity: 1 }],
+    customerId: 'cust-a',
+  };
+  const inputB = {
+    items: [{ productId: 'product-one', quantity: 1 }],
+    customerId: 'cust-b',
+  };
+
+  await store.createQuote('business-one', 'owner-uid', 'quote-key-same-idemp', inputA);
+  await assert.rejects(
+    store.createQuote('business-one', 'owner-uid', 'quote-key-same-idemp', inputB),
+    OrderConflictError,
+  );
+});
+
+test('legacy quote with customer object and no customerId works', async () => {
+  const { store } = fixture();
+  const result = await store.createQuote('business-one', 'owner-uid', 'quote-key-legacy-cust', {
+    items: [{ productId: 'product-one', quantity: 1 }],
+    customer: { name: 'Legacy Name', contact: 'legacy@example.com' },
+  });
+
+  assert.equal(result.order.customerId, undefined);
+  assert.equal(result.order.customer?.name, 'Legacy Name');
+  assert.equal(result.order.customer?.contact, 'legacy@example.com');
 });

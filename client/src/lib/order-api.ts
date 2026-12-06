@@ -30,6 +30,7 @@ export interface Order {
   items: OrderItem[];
   currency: 'NPR';
   totalMinor: number;
+  customerId?: string;
   customer?: OrderCustomer;
   createdAt: string;
   updatedAt: string;
@@ -44,6 +45,7 @@ export interface CreateOrderQuoteInput {
     productId: string;
     quantity: number;
   }>;
+  customerId?: string;
   customer?: OrderCustomer;
 }
 
@@ -205,7 +207,8 @@ function parseOrder(value: unknown): Order {
     !(value.confirmedAt === undefined || isIsoDate(value.confirmedAt)) ||
     !(value.cancelledAt === undefined || isIsoDate(value.cancelledAt)) ||
     !(value.fulfilledAt === undefined || isIsoDate(value.fulfilledAt)) ||
-    !(value.cancellationReason === undefined || typeof value.cancellationReason === 'string')
+    !(value.cancellationReason === undefined || typeof value.cancellationReason === 'string') ||
+    !(value.customerId === undefined || typeof value.customerId === 'string')
   ) {
     throw new Error('The server returned invalid order data.');
   }
@@ -226,6 +229,7 @@ function parseOrder(value: unknown): Order {
     items,
     currency: 'NPR',
     totalMinor: value.totalMinor,
+    ...(typeof value.customerId === 'string' ? { customerId: value.customerId } : {}),
     ...(customer ? { customer } : {}),
     createdAt: value.createdAt,
     updatedAt: value.updatedAt,
