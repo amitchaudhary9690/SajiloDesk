@@ -4,6 +4,8 @@ import express from "express";
 import test from "node:test";
 import { CustomerNotFoundError, InvalidCustomerCursorError } from "../services/customer-store";
 import { createCustomersRouter } from "./customers";
+import type { OrderStore } from "../services/order-store";
+import type { OrderRecord } from "../types/order";
 import type { BusinessRole } from "../types/business";
 import type { CustomerListFilters, CustomerRecord, CreateCustomerInput } from "../types/customer";
 
@@ -82,6 +84,18 @@ class InMemoryCustomerStore {
   }
 }
 
+class MockOrderStore implements OrderStore {
+  async createQuote(businessId: string, uid: string, idempotencyKey: string, input: any): Promise<any> { throw new Error("Not implemented"); }
+  async listOrders(businessId: string): Promise<OrderRecord[]> { return []; }
+  async listOrdersByCustomer(businessId: string, customerId: string, filters: any): Promise<any> {
+    return { orders: [], summary: { totalOrders: 0, fulfilledOrders: 0, fulfilledSpendingMinor: 0 } };
+  }
+  async getOrder(businessId: string, orderId: string): Promise<OrderRecord | null> { return null; }
+  async confirmOrder(businessId: string, orderId: string, uid: string, idempotencyKey: string): Promise<OrderRecord> { throw new Error("Not implemented"); }
+  async cancelOrder(businessId: string, orderId: string, uid: string, reason?: string): Promise<OrderRecord> { throw new Error("Not implemented"); }
+  async fulfillOrder(businessId: string, orderId: string, uid: string): Promise<OrderRecord> { throw new Error("Not implemented"); }
+}
+
 class MockBusinessStore {
   constructor(private readonly role: BusinessRole) {}
   async getMembershipRole() { return this.role; }
@@ -96,6 +110,7 @@ interface TestServer {
 async function startTestServer(
   role: BusinessRole,
   store: InMemoryCustomerStore,
+  orderStore: OrderStore,
 ): Promise<TestServer> {
   const app = express();
   app.use(express.json());
@@ -105,7 +120,7 @@ async function startTestServer(
   });
   app.use(
     "/api/businesses/:businessId/customers",
-    createCustomersRouter(store, new MockBusinessStore(role) as any),
+    createCustomersRouter(store, new MockBusinessStore(role) as any, orderStore),
   );
 
   const server = createServer(app);
@@ -131,7 +146,7 @@ const jsonRequest = (method: string, body?: unknown) => ({
 test("viewer can read customers but cannot create or update them", async t => {
   const store = new InMemoryCustomerStore();
   const customer = await store.createCustomer("business-one", "user-one", { name: "Alice" });
-  const server = await startTestServer("viewer", store);
+  const server = await startTestServer("viewer", store, new MockOrderStore());
   t.after(server.close);
 
   assert.equal((await fetch(server.baseUrl)).status, 200);
@@ -145,7 +160,7 @@ test("viewer can read customers but cannot create or update them", async t => {
 
 test("staff can create and update customers but cannot archive them", async t => {
   const store = new InMemoryCustomerStore();
-  const server = await startTestServer("staff", store);
+  const server = await startTestServer("staff", store, new MockOrderStore());
   t.after(server.close);
 
   const createResponse = await fetch(server.baseUrl, jsonRequest("POST", { name: "Alice" }));
@@ -166,7 +181,7 @@ test("owner and admin can archive customers", async t => {
     await t.test(role, async subtest => {
       const store = new InMemoryCustomerStore();
       const customer = await store.createCustomer("business-one", "user-one", { name: "Alice" });
-      const server = await startTestServer(role, store);
+      const server = await startTestServer(role, store, new MockOrderStore());
       subtest.after(server.close);
 
       assert.equal((await fetch(
@@ -182,7 +197,7 @@ test("customer listing applies default and maximum page sizes", async t => {
   for (let index = 0; index < 55; index++) {
     await store.createCustomer("business-one", "user-one", { name: `Customer ${index}` });
   }
-  const server = await startTestServer("owner", store);
+  const server = await startTestServer("owner", store, new MockOrderStore());
   t.after(server.close);
 
   const defaultResponse = await fetch(server.baseUrl);
@@ -198,7 +213,7 @@ test("customer listing applies default and maximum page sizes", async t => {
 
 test("customer listing rejects invalid limits and cursors", async t => {
   const store = new InMemoryCustomerStore();
-  const server = await startTestServer("owner", store);
+  const server = await startTestServer("owner", store, new MockOrderStore());
   t.after(server.close);
 
   for (const limit of ["0", "-1", "1.5", "abc", "51", "999999999999999999999"]) {
@@ -210,7 +225,7 @@ test("customer listing rejects invalid limits and cursors", async t => {
 
 test("missing customers return 404 for get, update, and archive", async t => {
   const store = new InMemoryCustomerStore();
-  const server = await startTestServer("owner", store);
+  const server = await startTestServer("owner", store, new MockOrderStore());
   t.after(server.close);
 
   assert.equal((await fetch(`${server.baseUrl}/missing-customer`)).status, 404);
@@ -227,7 +242,7 @@ test("missing customers return 404 for get, update, and archive", async t => {
 test("archived customers return 404 for get, update, and re-archive while active retrieval works", async t => {
   const store = new InMemoryCustomerStore();
   const customer = await store.createCustomer("business-one", "user-one", { name: "Alice" });
-  const server = await startTestServer("owner", store);
+  const server = await startTestServer("owner", store, new MockOrderStore());
   t.after(server.close);
 
   assert.equal((await fetch(`${server.baseUrl}/${customer.customerId}`)).status, 200);
@@ -249,7 +264,7 @@ test("archived customers return 404 for get, update, and re-archive while active
 test("unexpected customer store failures return safe 500 responses", async t => {
   const store = new InMemoryCustomerStore();
   const customer = await store.createCustomer("business-one", "user-one", { name: "Alice" });
-  const server = await startTestServer("owner", store);
+  const server = await startTestServer("owner", store, new MockOrderStore());
   t.after(server.close);
 
   const cases: Array<[string, string, RequestInit?]> = [

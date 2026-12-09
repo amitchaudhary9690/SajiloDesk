@@ -190,6 +190,33 @@ class InMemoryOrderStore implements OrderStore {
       .filter(([key]) => key.startsWith(`${businessId}:`))
       .map(([, order]) => order);
   }
+  async listOrdersByCustomer(businessId: string, customerId: string, filters: { limit?: number; cursor?: string }) {
+    const pageSize = Math.min(Math.max((filters && filters.limit) || 20, 1), 50);
+    const all = [...this.orders.entries()]
+      .filter(([key]) => key.startsWith(businessId + ':'))
+      .map(([, order]) => order)
+      .filter((order) => order.customerId === customerId)
+      .sort((a, b) => (a.createdAt < b.createdAt ? 1 : a.createdAt > b.createdAt ? -1 : 0));
+    let start = 0;
+    if (filters && filters.cursor) {
+      const idx = all.findIndex((o) => o.orderId === filters.cursor);
+      if (idx < 0) throw new Error('Invalid cursor');
+      start = idx + 1;
+    }
+    const page = all.slice(start, start + pageSize);
+    const nextCursor = start + pageSize < all.length ? page[page.length - 1].orderId : undefined;
+    const fulfilled = all.filter((o) => o.status === 'fulfilled');
+    return {
+      orders: page,
+      ...(nextCursor === undefined ? {} : { nextCursor }),
+      summary: {
+        totalOrders: all.length,
+        fulfilledOrders: fulfilled.length,
+        fulfilledSpendingMinor: fulfilled.reduce((sum, o) => sum + o.totalMinor, 0),
+      },
+    };
+  }
+
 
   async getOrder(businessId: string, orderId: string): Promise<OrderRecord | null> {
     return this.orders.get(this.orderKey(businessId, orderId)) ?? null;

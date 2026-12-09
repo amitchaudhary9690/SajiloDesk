@@ -73,6 +73,20 @@ export class CustomerApiError extends Error {
   }
 }
 
+
+export interface CustomerOrderSummary {
+  totalOrders: number;
+  fulfilledOrders: number;
+  fulfilledSpendingMinor: number;
+}
+
+export interface CustomerOrderListResponse {
+  success: true;
+  orders: any[];
+  nextCursor?: string;
+  summary: CustomerOrderSummary;
+}
+
 export interface CustomerListOptions {
   limit?: number;
   cursor?: string;
@@ -250,6 +264,44 @@ async function request(
   }
 
   return { payload, status: response.status };
+}
+
+
+export async function listCustomerOrders(
+  user: User,
+  businessId: string,
+  customerId: string,
+  options: CustomerListOptions = {},
+): Promise<CustomerOrderListResponse> {
+  const params = new URLSearchParams();
+  if (options.limit !== undefined) params.set('limit', String(options.limit));
+  if (options.cursor !== undefined) params.set('cursor', options.cursor);
+  const query = params.toString();
+  const { payload, status } = await request(
+    user,
+    businessId,
+    '/' + encodeURIComponent(customerId) + '/orders' + (query ? '?' + query : ''),
+  );
+
+  if (
+    !isRecord(payload) ||
+    payload.success !== true ||
+    !Array.isArray(payload.orders) ||
+    !isRecord(payload.summary)
+  ) {
+    throw new CustomerApiError('The server returned invalid order history data.', status);
+  }
+
+  return {
+    success: true,
+    orders: payload.orders,
+    nextCursor: typeof payload.nextCursor === 'string' ? payload.nextCursor : undefined,
+    summary: {
+      totalOrders: Number(payload.summary.totalOrders),
+      fulfilledOrders: Number(payload.summary.fulfilledOrders),
+      fulfilledSpendingMinor: Number(payload.summary.fulfilledSpendingMinor),
+    },
+  };
 }
 
 export async function listCustomers(

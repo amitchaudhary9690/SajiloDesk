@@ -1,5 +1,5 @@
-import { createHash } from 'node:crypto';
-import { FieldValue, Timestamp, type Firestore } from 'firebase-admin/firestore';
+﻿import { createHash } from 'node:crypto';
+import { AggregateField, FieldPath, FieldValue, Timestamp, type Firestore } from 'firebase-admin/firestore';
 import { productRecordSchema } from '../schemas/product';
 import { orderRecordSchema } from '../schemas/order';
 import type { ProductRecord } from '../types/product';
@@ -45,6 +45,15 @@ export interface OrderStore {
     input: CreateOrderQuoteInput,
   ): Promise<CreateOrderQuoteResult>;
   listOrders(businessId: string): Promise<OrderRecord[]>;
+  listOrdersByCustomer(
+    businessId: string,
+    customerId: string,
+    filters: { limit?: number; cursor?: string },
+  ): Promise<{
+    orders: OrderRecord[];
+    nextCursor?: string;
+    summary: { totalOrders: number; fulfilledOrders: number; fulfilledSpendingMinor: number };
+  }>;
   getOrder(businessId: string, orderId: string): Promise<OrderRecord | null>;
   confirmOrder(
     businessId: string,
@@ -329,7 +338,82 @@ export class FirestoreOrderStore implements OrderStore {
     );
     return snapshot.docs.map((order) => this.orderFromSnapshot(order));
   }
+  async listOrdersByCustomer(
+    businessId: string,
+    customerId: string,
+    filters: { limit?: number; cursor?: string },
+  ): Promise<{
+    orders: OrderRecord[];
+    nextCursor?: string;
+    summary: { totalOrders: number; fulfilledOrders: number; fulfilledSpendingMinor: number };
+  }> {
+    const pageSize = Math.min(Math.max(filters.limit ?? 20, 1), 50);
 
+    const baseQuery = this.orders(businessId).where('customerId', '==', customerId);
+
+    const [totalAggregate, fulfilledAggregate] = await Promise.all([
+      this.runFirestoreOperation(
+        'orders.list-by-customer.total',
+        () => baseQuery.aggregate({ totalOrders: AggregateField.count() }).get(),
+      ),
+      this.runFirestoreOperation(
+        'orders.list-by-customer.fulfilled',
+        () => baseQuery
+          .where('status', '==', 'fulfilled')
+          .aggregate({
+            fulfilledOrders: AggregateField.count(),
+            fulfilledSpendingMinor: AggregateField.sum('totalMinor'),
+          })
+          .get(),
+      ),
+    ]);
+
+    const totalData = totalAggregate.data() as { totalOrders?: number };
+    const fulfilledData = fulfilledAggregate.data() as {
+      fulfilledOrders?: number;
+      fulfilledSpendingMinor?: number;
+    };
+
+    let query = baseQuery
+      .orderBy('createdAt', 'desc')
+      .orderBy(FieldPath.documentId(), 'desc')
+      .limit(pageSize);
+
+    if (filters.cursor) {
+      const cursorDoc = await this.runFirestoreOperation(
+        'orders.list-by-customer.cursor',
+        () => this.orders(businessId).doc(filters.cursor as string).get(),
+      );
+      const cursorData = cursorDoc.data();
+      if (
+        !cursorDoc.exists ||
+        cursorData?.customerId !== customerId ||
+        cursorDoc.id !== filters.cursor
+      ) {
+        throw new Error('Invalid cursor');
+      }
+      query = query.startAfter(cursorDoc);
+    }
+
+    const snapshot = await this.runFirestoreOperation(
+      'orders.list-by-customer',
+      () => query.get(),
+    );
+    const orders = snapshot.docs.map((doc) => this.orderFromSnapshot(doc));
+    const nextCursor = snapshot.docs.length === pageSize
+      ? snapshot.docs[snapshot.docs.length - 1].id
+      : undefined;
+
+    return {
+      orders,
+      ...(nextCursor === undefined ? {} : { nextCursor }),
+      summary: {
+        totalOrders: totalData.totalOrders ?? 0,
+        fulfilledOrders: fulfilledData.fulfilledOrders ?? 0,
+        fulfilledSpendingMinor: fulfilledData.fulfilledSpendingMinor ?? 0,
+      },
+    };
+  }
   async getOrder(businessId: string, orderId: string): Promise<OrderRecord | null> {
     const snapshot = await this.runFirestoreOperation(
       'orders.get',

@@ -1,6 +1,7 @@
 import { Router, type RequestHandler } from 'express';
 import { requireBusinessMembership } from '../middleware/require-business-membership';
 import type { CustomerStore } from '../services/customer-store';
+import type { OrderStore } from '../services/order-store';
 import type { BusinessStore } from '../services/business-store';
 import {
   createCustomerSchema,
@@ -27,7 +28,8 @@ const requireCustomerRoles = (...allowedRoles: BusinessRole[]): RequestHandler =
 
 export const createCustomersRouter = (
   store: CustomerStore,
-  businessStore: BusinessStore
+  businessStore: BusinessStore,
+  orderStore: OrderStore,
 ) => {
   const router = Router({ mergeParams: true });
   
@@ -68,6 +70,55 @@ export const createCustomersRouter = (
       res.status(201).json({ success: true, customer });
     } catch {
       res.status(500).json({ success: false, message: 'Failed to create customer' });
+    }
+  });
+
+  router.get('/:customerId/orders', async (req, res) => {
+    const { businessId, customerId } = req.params as { businessId: string; customerId: string };
+    const customerIdParsed = customerIdSchema.safeParse(customerId);
+    if (!customerIdParsed.success) {
+      res.status(400).json({ success: false, message: 'Invalid customer ID' });
+      return;
+    }
+    const limitRaw = req.query.limit;
+    const cursorRaw = req.query.cursor;
+    let limit = 20;
+    if (limitRaw !== undefined) {
+      const n = Number(limitRaw);
+      if (!Number.isInteger(n) || n < 1 || n > 50) {
+        res.status(400).json({ success: false, message: 'Invalid limit' });
+        return;
+      }
+      limit = n;
+    }
+    let cursor: string | undefined;
+    if (cursorRaw !== undefined) {
+      const c = customerIdSchema.safeParse(cursorRaw);
+      if (!c.success) {
+        res.status(400).json({ success: false, message: 'Invalid cursor' });
+        return;
+      }
+      cursor = c.data;
+    }
+    try {
+      const customer = await store.getCustomer(businessId, customerIdParsed.data);
+      if (!customer) {
+        res.status(404).json({ success: false, message: 'Customer not found' });
+        return;
+      }
+      const result = await orderStore.listOrdersByCustomer(businessId, customerIdParsed.data, { limit, cursor });
+      res.json({
+        success: true,
+        orders: result.orders,
+        nextCursor: result.nextCursor ?? null,
+        summary: result.summary,
+      });
+    } catch (error) {
+      if (error instanceof Error && error.message === 'Invalid cursor') {
+        res.status(400).json({ success: false, message: 'Invalid cursor' });
+        return;
+      }
+      res.status(500).json({ success: false, message: 'Failed to retrieve order history' });
     }
   });
 

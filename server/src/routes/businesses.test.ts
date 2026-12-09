@@ -44,6 +44,7 @@ const unusedOrderStore: OrderStore = {
     throw new Error("Order store is not used in business route tests.");
   },
   listOrders: async () => [],
+  listOrdersByCustomer: async () => ({ orders: [], nextCursor: undefined, summary: { totalOrders: 0, fulfilledOrders: 0, fulfilledSpendingMinor: 0 } }),
   getOrder: async () => null,
   confirmOrder: async () => {
     throw new Error("Order store is not used in business route tests.");

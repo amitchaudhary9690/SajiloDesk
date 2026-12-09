@@ -15,12 +15,15 @@ import {
   getCustomer,
   listCustomers,
   updateCustomer,
+  listCustomerOrders,
   type Customer,
   type CustomerApiValidationIssue,
   type CustomerInput,
   type CustomerTimestamp,
   type CustomerUpdate,
+  type CustomerOrderSummary,
 } from '../lib/customer-api';
+import type { Order } from '../lib/order-api';
 import './CustomersPage.css';
 
 interface CustomersPageProps {
@@ -58,6 +61,23 @@ interface CustomerFormProps {
 }
 
 const CUSTOMER_PAGE_SIZE = 20;
+
+
+function formatNprMinor(amountMinor: number): string {
+  return `रु ${new Intl.NumberFormat('en-NP', {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  }).format(amountMinor / 100)}`;
+}
+
+interface CustomerOrderHistoryState {
+  orders: Order[];
+  summary: CustomerOrderSummary | null;
+  nextCursor?: string;
+  loading: boolean;
+  loadingMore: boolean;
+  error: string;
+}
 
 function getCustomerFormValues(customer?: Customer): CustomerFormValues {
   return {
@@ -322,7 +342,16 @@ export default function CustomersPage({ user, business, onBack }: CustomersPageP
   const [archiveSaving, setArchiveSaving] = useState(false);
   const [createError, setCreateError] = useState('');
   const [createErrors, setCreateErrors] = useState<CustomerApiValidationIssue[]>([]);
+
   const [detailError, setDetailError] = useState('');
+  const [orderHistory, setOrderHistory] = useState<CustomerOrderHistoryState>({
+    orders: [],
+    summary: null,
+    loading: false,
+    loadingMore: false,
+    error: '',
+  });
+
   const [detailErrors, setDetailErrors] = useState<CustomerApiValidationIssue[]>([]);
   const [detailNotice, setDetailNotice] = useState('');
   const [successMessage, setSuccessMessage] = useState('');
@@ -363,6 +392,7 @@ export default function CustomersPage({ user, business, onBack }: CustomersPageP
     setSelectedCustomerId(null);
     setSelectedBusinessId(null);
     setSelectedCustomer(null);
+    setOrderHistory({ orders: [], summary: null, loading: false, loadingMore: false, error: '' });
     setLoadingDetails(false);
     setEditingCustomer(false);
     setShowCreateForm(false);
@@ -559,6 +589,7 @@ export default function CustomersPage({ user, business, onBack }: CustomersPageP
     setSelectedCustomerId(customer.customerId);
     setSelectedBusinessId(businessId);
     setSelectedCustomer(null);
+    setOrderHistory({ orders: [], summary: null, loading: true, loadingMore: false, error: '' });
     setLoadingDetails(true);
     setEditingCustomer(false);
     setDetailError('');
@@ -575,6 +606,14 @@ export default function CustomersPage({ user, business, onBack }: CustomersPageP
         throw new CustomerApiError('Customer not found', 404);
       }
       setSelectedCustomer(response.customer);
+      try {
+        const ordersResponse = await listCustomerOrders(user, businessId, customer.customerId, { limit: 20 });
+        if (!isCurrentBusinessRequest(businessId, generation) || requestId !== detailRequestId.current) return;
+        setOrderHistory({ orders: ordersResponse.orders, summary: ordersResponse.summary, nextCursor: ordersResponse.nextCursor, loading: false, loadingMore: false, error: '' });
+      } catch (orderError: unknown) {
+        if (!isCurrentBusinessRequest(businessId, generation) || requestId !== detailRequestId.current) return;
+        setOrderHistory({ orders: [], summary: null, nextCursor: undefined, loading: false, loadingMore: false, error: getErrorMessage(orderError, 'Unable to load order history.') });
+      }
     } catch (error: unknown) {
       if (
         !isCurrentBusinessRequest(businessId, generation) ||
@@ -586,6 +625,7 @@ export default function CustomersPage({ user, business, onBack }: CustomersPageP
       } else {
         setDetailError(getErrorMessage(error, 'Unable to load this customer.'));
       }
+      setOrderHistory({ orders: [], summary: null, loading: false, loadingMore: false, error: '' });
     } finally {
       if (
         isCurrentBusinessRequest(businessId, generation) &&
@@ -985,6 +1025,71 @@ export default function CustomersPage({ user, business, onBack }: CustomersPageP
                         <dd>{formatCustomerDate(selectedCustomer.createdAt, business.preferredLanguage)}</dd>
                       </div>
                     </dl>
+
+                    <div className="customers-order-history-section" style={{ marginTop: '20px', borderTop: '1px solid var(--border)', paddingTop: '16px' }}>
+                      <h4 style={{ margin: '0 0 12px' }}>Order History</h4>
+                      {orderHistory.loading ? (
+                        <div className="customers-state" role="status">Loading order history…</div>
+                      ) : orderHistory.error ? (
+                        <div className="customers-alert customers-alert-error" role="alert">{orderHistory.error}</div>
+                      ) : orderHistory.summary ? (
+                        <>
+                          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '8px', marginBottom: '12px', fontSize: '13px' }}>
+                            <div style={{ background: 'var(--social-bg)', padding: '8px', borderRadius: '4px' }}>
+                              <div style={{ color: 'var(--muted)' }}>Total Orders</div>
+                              <div style={{ fontWeight: 'bold' }}>{orderHistory.summary.totalOrders}</div>
+                            </div>
+                            <div style={{ background: 'var(--social-bg)', padding: '8px', borderRadius: '4px' }}>
+                              <div style={{ color: 'var(--muted)' }}>Fulfilled</div>
+                              <div style={{ fontWeight: 'bold' }}>{orderHistory.summary.fulfilledOrders}</div>
+                            </div>
+                            <div style={{ background: 'var(--social-bg)', padding: '8px', borderRadius: '4px' }}>
+                              <div style={{ color: 'var(--muted)' }}>Fulfilled Spending</div>
+                              <div style={{ fontWeight: 'bold' }}>{formatNprMinor(orderHistory.summary.fulfilledSpendingMinor)}</div>
+                            </div>
+                          </div>
+                          {orderHistory.orders.length === 0 ? (
+                            <p style={{ color: 'var(--muted)', fontSize: '13px' }}>No linked orders found.</p>
+                          ) : (
+                            <ul style={{ listStyle: 'none', padding: 0, margin: '0 0 12px', display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                              {orderHistory.orders.map(order => (
+                                <li key={order.orderId} style={{ background: 'var(--social-bg)', padding: '8px 12px', borderRadius: '4px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '13px' }}>
+                                  <div>
+                                    <div style={{ fontWeight: '500' }}>Order #{order.orderId.slice(0, 8)} · <span style={{ textTransform: 'capitalize' }}>{order.status}</span></div>
+                                    <div style={{ color: 'var(--muted)', fontSize: '12px' }}>{new Date(order.createdAt).toLocaleDateString()}</div>
+                                  </div>
+                                  <div style={{ fontWeight: 'bold' }}>{formatNprMinor(order.totalMinor)}</div>
+                                </li>
+                              ))}
+                            </ul>
+                          )}
+                          {orderHistory.nextCursor && (
+                            <button
+                              className="customers-button"
+                              disabled={orderHistory.loadingMore}
+                              onClick={async () => {
+                                setOrderHistory(curr => ({ ...curr, loadingMore: true }));
+                                try {
+                                  const res = await listCustomerOrders(user, business.businessId, selectedCustomer.customerId, { limit: 20, cursor: orderHistory.nextCursor });
+                                  setOrderHistory(curr => ({
+                                    ...curr,
+                                    orders: [...curr.orders, ...res.orders],
+                                    nextCursor: res.nextCursor,
+                                    loadingMore: false,
+                                  }));
+                                } catch {
+                                  setOrderHistory(curr => ({ ...curr, loadingMore: false, error: 'Unable to load more orders.' }));
+                                }
+                              }}
+                              type="button"
+                              style={{ width: '100%' }}
+                            >
+                              {orderHistory.loadingMore ? 'Loading…' : 'Load More'}
+                            </button>
+                          )}
+                        </>
+                      ) : null}
+                    </div>
                     <div className="customers-detail-actions">
                       {canCreateOrUpdate && (
                         <button
