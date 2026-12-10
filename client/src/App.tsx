@@ -1,11 +1,12 @@
-import { useState, useEffect } from 'react';
-import { 
-  createUserWithEmailAndPassword, 
-  signInWithEmailAndPassword, 
-  signOut, 
+import { useState, useEffect, useRef } from 'react';
+import {
+  createUserWithEmailAndPassword,
+  signInWithEmailAndPassword,
+  signOut,
   onAuthStateChanged,
   sendEmailVerification,
-  type User 
+  sendPasswordResetEmail,
+  type User
 } from 'firebase/auth';
 import { auth } from './lib/firebase';
 import { getUserBusinesses, type BusinessWithRole } from './lib/business-api';
@@ -73,6 +74,17 @@ function getErrorMessage(error: unknown, fallback: string): string {
   return error instanceof Error ? error.message : fallback;
 }
 
+function getFirebaseErrorCode(error: unknown): string | null {
+  if (typeof error === 'object' && error !== null && 'code' in error) {
+    const code = (error as { code: unknown }).code;
+    return typeof code === 'string' ? code : null;
+  }
+  return null;
+}
+
+const PASSWORD_RESET_CONFIRMATION =
+  'If an account exists for this email, a password reset link has been sent.';
+
 export default function App() {
   const [backendStatus, setBackendStatus] = useState<'loading' | 'connected' | 'failed'>('loading');
   const [backendMessage, setBackendMessage] = useState<string>('');
@@ -85,6 +97,12 @@ export default function App() {
   const [showPassword, setShowPassword] = useState<boolean>(false);
   const [authError, setAuthError] = useState<string>('');
   const [submitting, setSubmitting] = useState<boolean>(false);
+  const [showPasswordReset, setShowPasswordReset] = useState<boolean>(false);
+  const [resetEmail, setResetEmail] = useState<string>('');
+  const [resetSending, setResetSending] = useState<boolean>(false);
+  const [resetConfirmation, setResetConfirmation] = useState<string>('');
+  const [resetError, setResetError] = useState<string>('');
+  const resetInFlightRef = useRef(false);
   const [invitationRoute, setInvitationRoute] =
     useState<InvitationRoute | null>(pendingInitialInvitationRoute);
   const [invitationToken, setInvitationToken] =
@@ -208,6 +226,53 @@ export default function App() {
       setAuthError(getErrorMessage(err, 'Authentication failed'));
     } finally {
       setSubmitting(false);
+    }
+  };
+
+  const openPasswordReset = () => {
+    setShowPasswordReset((previous) => {
+      if (previous) return previous;
+      setResetEmail(email.trim());
+      setResetConfirmation('');
+      setResetError('');
+      return true;
+    });
+  };
+
+  const handlePasswordReset = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (resetInFlightRef.current) return;
+    const targetEmail = resetEmail.trim();
+    if (!targetEmail) {
+      setResetConfirmation('');
+      setResetError('Enter your account email address.');
+      return;
+    }
+    resetInFlightRef.current = true;
+    setResetSending(true);
+    setResetConfirmation('');
+    setResetError('');
+    try {
+      await sendPasswordResetEmail(auth, targetEmail);
+      setResetConfirmation(PASSWORD_RESET_CONFIRMATION);
+      setResetEmail('');
+    } catch (error: unknown) {
+      const code = getFirebaseErrorCode(error);
+      if (code === 'auth/user-not-found' || code === 'auth/invalid-email') {
+        // Show the same confirmation so the UI never reveals whether an
+        // address is registered or acceptable.
+        setResetConfirmation(PASSWORD_RESET_CONFIRMATION);
+        setResetEmail('');
+      } else if (code === 'auth/too-many-requests') {
+        setResetError('Too many requests. Please wait a little while and try again.');
+      } else if (code === 'auth/network-request-failed') {
+        setResetError('Network error. Check your connection and try again.');
+      } else {
+        setResetError('Unable to send the password reset email. Please try again.');
+      }
+    } finally {
+      resetInFlightRef.current = false;
+      setResetSending(false);
     }
   };
 
@@ -389,7 +454,15 @@ export default function App() {
         style={{ marginTop: '20px' }}
       >
         <div className="status-title">
-          {authLoading ? 'Loading Auth...' : user ? 'Account Dashboard' : isRegistering ? 'Register' : 'Login'}
+          {authLoading
+            ? 'Loading Auth...'
+            : user
+              ? 'Account Dashboard'
+              : showPasswordReset && !isRegistering
+                ? 'Reset Password'
+                : isRegistering
+                  ? 'Register'
+                  : 'Login'}
         </div>
 
         {authLoading ? (
@@ -706,12 +779,61 @@ export default function App() {
                 )}
               </p>
             )}
-            {authError && (
-              <div role="alert" style={{ color: '#ef4444', fontSize: '13px', background: '#fee2e2', padding: '8px', borderRadius: '4px' }}>
-                {authError}
-              </div>
-            )}
-            <form onSubmit={handleAuth} style={{ display: 'flex', flexDirection: 'column', gap: '12px', textAlign: 'left' }}>
+            {showPasswordReset && !isRegistering ? (
+              <form onSubmit={handlePasswordReset} style={{ display: 'flex', flexDirection: 'column', gap: '12px', textAlign: 'left' }}>
+                <p style={{ fontSize: '13px', margin: 0 }}>
+                  Enter the email address for your SajiloDesk account. If it is registered, we will email a link to set a new password.
+                </p>
+                {resetConfirmation && (
+                  <div role="status" aria-live="polite" style={{ color: '#166534', fontSize: '13px', background: '#dcfce7', padding: '8px', borderRadius: '4px' }}>
+                    {resetConfirmation}
+                  </div>
+                )}
+                {resetError && (
+                  <div role="alert" style={{ color: '#ef4444', fontSize: '13px', background: '#fee2e2', padding: '8px', borderRadius: '4px' }}>
+                    {resetError}
+                  </div>
+                )}
+                <div>
+                  <label htmlFor="reset-email" style={{ fontSize: '12px', display: 'block', marginBottom: '4px' }}>Email</label>
+                  <input
+                    id="reset-email"
+                    type="email"
+                    autoComplete="email"
+                    value={resetEmail}
+                    onChange={(e) => { setResetEmail(e.target.value); setResetConfirmation(''); setResetError(''); }}
+                    required
+                    disabled={resetSending}
+                    style={{ width: '100%', padding: '8px', borderRadius: '4px', border: '1px solid var(--border)', background: 'var(--social-bg)', color: 'inherit', boxSizing: 'border-box' }}
+                  />
+                </div>
+                <button
+                  type="submit"
+                  className="retry-btn"
+                  style={{ width: '100%', marginTop: '8px' }}
+                  disabled={resetSending || !resetEmail.trim()}
+                >
+                  {resetSending ? 'Sending...' : 'Send reset email'}
+                </button>
+                <div style={{ textAlign: 'center', marginTop: '8px' }}>
+                  <button
+                    type="button"
+                    onClick={() => { setShowPasswordReset(false); setResetConfirmation(''); setResetError(''); setResetEmail(''); }}
+                    disabled={resetSending}
+                    style={{ background: 'none', border: 'none', color: 'var(--accent)', cursor: 'pointer', fontSize: '13px', textDecoration: 'underline' }}
+                  >
+                    Back to login
+                  </button>
+                </div>
+              </form>
+            ) : (
+              <>
+                {authError && (
+                  <div role="alert" style={{ color: '#ef4444', fontSize: '13px', background: '#fee2e2', padding: '8px', borderRadius: '4px' }}>
+                    {authError}
+                  </div>
+                )}
+                <form onSubmit={handleAuth} style={{ display: 'flex', flexDirection: 'column', gap: '12px', textAlign: 'left' }}>
               <div>
                 <label htmlFor="account-email" style={{ fontSize: '12px', display: 'block', marginBottom: '4px' }}>Email</label>
                 <input
@@ -751,16 +873,29 @@ export default function App() {
               >
                 {submitting ? 'Processing...' : isRegistering ? 'Register' : 'Login'}
               </button>
+              {!isRegistering && (
+                <div style={{ textAlign: 'right', marginTop: '-4px' }}>
+                  <button
+                    type="button"
+                    onClick={openPasswordReset}
+                    style={{ background: 'none', border: 'none', color: 'var(--accent)', cursor: 'pointer', fontSize: '13px', textDecoration: 'underline' }}
+                  >
+                    Forgot Password?
+                  </button>
+                </div>
+              )}
               <div style={{ textAlign: 'center', marginTop: '8px' }}>
                 <button
                   type="button"
-                  onClick={() => { setIsRegistering(!isRegistering); setAuthError(''); }}
+                  onClick={() => { setIsRegistering(!isRegistering); setAuthError(''); setShowPasswordReset(false); setResetConfirmation(''); setResetError(''); setResetEmail(''); }}
                   style={{ background: 'none', border: 'none', color: 'var(--accent)', cursor: 'pointer', fontSize: '13px', textDecoration: 'underline' }}
                 >
                   {isRegistering ? 'Already have an account? Login' : 'Need an account? Register'}
                 </button>
               </div>
-            </form>
+                </form>
+              </>
+            )}
           </>
         )}
       </div>
