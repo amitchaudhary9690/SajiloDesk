@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from 'react';
+﻿import { useState, useEffect, useRef } from 'react';
 import {
   createUserWithEmailAndPassword,
   signInWithEmailAndPassword,
@@ -227,7 +227,21 @@ export default function App() {
     } finally {
       setSubmitting(false);
     }
+};
+  const handleNavigate = (link: string): void => {
+    if (link === "/products") {
+      setSelectedBusinessModule("products");
+      return;
+    }
+    if (link === "/orders") {
+      setSelectedBusinessModule("orders");
+      return;
+    }
+    // No dedicated analytics page exists in this app.
+    // Route analytics recommendations to Orders so the CTA opens a real section.
+    setSelectedBusinessModule("orders");
   };
+
 
   const openPasswordReset = () => {
     setShowPasswordReset((previous) => {
@@ -682,6 +696,7 @@ export default function App() {
                       <DashboardPage
                         user={user}
                         business={selectedBusiness}
+                        onNavigate={handleNavigate}
                       />
                     ) : selectedBusinessModule === 'products' ? (
                       <ProductsPage
@@ -902,3 +917,4 @@ export default function App() {
     </div>
   );
 }
+

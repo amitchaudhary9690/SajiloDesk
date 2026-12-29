@@ -24,6 +24,9 @@ import { FirestoreOrderStore } from "./services/order-store";
 import { FirestoreProductStore } from "./services/product-store";
 import { FirestoreCustomerStore } from "./services/customer-store";
 import { FirestoreAnalyticsStore } from "./services/analytics-store";
+import { AdvisorFactsService } from "./services/advisor-facts";
+import { ActionCenterService } from "./services/action-center";
+import { createDashboardRouter } from "./routes/dashboard";
 import { getSafeErrorDiagnostic } from "./utils/safe-error-diagnostic";
 
 dotenv.config();
@@ -52,6 +55,8 @@ const productStore = new FirestoreProductStore(adminDb, adminProjectId);
 const orderStore = new FirestoreOrderStore(adminDb, adminProjectId);
 const customerStore = new FirestoreCustomerStore(adminDb);
 const analyticsStore = new FirestoreAnalyticsStore(adminDb, productStore, orderStore, adminProjectId);
+const advisorFactsService = new AdvisorFactsService(adminDb, productStore, adminProjectId);
+const actionCenterService = new ActionCenterService(advisorFactsService, analyticsStore);
 const geminiProvider = new GeminiProvider();
 if (!geminiProvider.isConfigured()) {
   console.warn("[AI] Gemini fallback is not configured; OpenAI remains the primary provider.");
@@ -112,6 +117,11 @@ app.use(
     analyticsStore,
     customerStore,
   ),
+);
+
+app.use(
+  "/api/businesses/:businessId/dashboard",
+  createDashboardRouter(actionCenterService, businessStore, authenticateWithRateLimit),
 );
 
 app.use((req: Request, res: Response) => {

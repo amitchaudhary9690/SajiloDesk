@@ -1,0 +1,157 @@
+.action-center-page {
+  width: 100%;
+  color: var(--text);
+  text-align: left;
+  padding: 20px 16px;
+  max-width: 100%;
+}
+
+.action-center-header {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-bottom: 24px;
+}
+
+.action-center-business-name {
+  font-size: 14px;
+  color: var(--text);
+  margin: 0;
+}
+
+.action-center-header h2 {
+  margin: 4px 0;
+  color: var(--text-h);
+  font-size: 24px;
+}
+
+.action-center-role {
+  font-size: 14px;
+  color: var(--text);
+  margin: 0;
+}
+
+.action-center-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr));
+  gap: 14px;
+}
+
+.action-card {
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  padding: 16px;
+  background: var(--bg);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.action-card-header {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+
+.action-priority {
+  font-size: 12px;
+  font-weight: 600;
+  padding: 2px 8px;
+  border-radius: 4px;
+  color: #fff;
+  text-transform: uppercase;
+}
+
+.action-priority-high {
+  background-color: var(--accent);
+}
+
+.action-priority-medium {
+  background-color: var(--accent-border);
+}
+
+.action-priority-low {
+  background-color: var(--border);
+  color: var(--text-h);
+}
+
+.action-category {
+  font-size: 12px;
+  color: var(--text);
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  opacity: 0.8;
+}
+
+.action-card-title {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 500;
+  color: var(--text-h);
+}
+
+.action-card-explanation {
+  margin: 0;
+  font-size: 14px;
+  color: var(--text);
+}
+
+.action-card-evidence {
+  margin: 0;
+  padding: 10px;
+  background-color: var(--code-bg);
+  border-radius: 6px;
+  font-size: 12px;
+  color: var(--text);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.action-card-evidence dt {
+  margin: 0;
+  font-weight: 600;
+  color: var(--text-h);
+}
+
+.action-card-evidence dd {
+  margin: 0;
+}
+
+.action-card-next-step {
+  margin: 8px 0 0;
+  font-size: 14px;
+  color: var(--text);
+}
+
+.action-card-next-step strong {
+  color: var(--text-h);
+}
+
+.action-card-link {
+  margin-top: 10px;
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--accent);
+  text-decoration: none;
+}
+
+.action-card-link:hover {
+  text-decoration: underline;
+}
+
+.dashboard-empty-state {
+  text-align: center;
+  padding: 30px 16px;
+  color: var(--text);
+}
+
+.dashboard-empty-state h3 {
+  margin: 0 0 8px;
+  color: var(--text-h);
+}
+
+.dashboard-empty-state p {
+  margin: 0;
+}

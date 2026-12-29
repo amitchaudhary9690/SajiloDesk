@@ -1,12 +1,14 @@
-import { useEffect, useState } from 'react';
+﻿import { useEffect, useState } from 'react';
 import type { User } from 'firebase/auth';
 import type { BusinessWithRole } from '../lib/business-api';
 import { getDashboardOverview, type DashboardOverview } from '../lib/dashboard-api';
+import { ActionCenter } from './ActionCenter';
 import './DashboardPage.css';
 
 interface DashboardPageProps {
   user: User;
   business: BusinessWithRole;
+  onNavigate(link: string): void;
 }
 
 function formatNprMinor(amountMinor: number): string {
@@ -24,7 +26,7 @@ function hasNoActivity(overview: DashboardOverview): boolean {
   return overview.products.total === 0 && overview.orders.total === 0;
 }
 
-export function DashboardPage({ user, business }: DashboardPageProps) {
+export function DashboardPage({ user, business, onNavigate }: DashboardPageProps) {
   const [dashboardState, setDashboardState] = useState<{
     businessId: string;
     overview: DashboardOverview | null;
@@ -148,6 +150,8 @@ export function DashboardPage({ user, business }: DashboardPageProps) {
               </div>
             </dl>
           </section>
+
+          <ActionCenter user={user} business={business} onNavigate={onNavigate} />
         </>
       ) : null}
     </section>

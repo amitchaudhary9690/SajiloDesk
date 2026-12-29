@@ -25,9 +25,9 @@ export const createBusinessesRouter = (
   router.use("/:businessId/products", createProductsRouter(productStore, store));
   router.use("/:businessId/orders", createOrdersRouter(orderStore, store));
   router.use(
-  "/:businessId/customers",
-  createCustomersRouter(customerStore, store, orderStore)
-);
+    "/:businessId/customers",
+    createCustomersRouter(customerStore, store, orderStore),
+  );
   router.use("/:businessId/analytics", createAnalyticsRouter(analyticsStore, store));
 
   router.get("/", async (req, res) => {

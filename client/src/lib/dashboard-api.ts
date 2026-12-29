@@ -33,6 +33,17 @@ export interface DashboardOverview {
   };
 }
 
+export interface ActionRecommendation {
+  id: string;
+  priority: 'HIGH' | 'MEDIUM' | 'LOW';
+  category: string;
+  title: string;
+  explanation: string;
+  evidence: string;
+  nextStep: string;
+  link: string;
+}
+
 export class DashboardApiError extends Error {
   readonly status: number;
 
@@ -165,6 +176,38 @@ async function request(
   return payload;
 }
 
+async function dashboardRequest(
+  user: User,
+  businessId: string,
+  path: string,
+): Promise<unknown> {
+  const token = await user.getIdToken();
+  const response = await fetch(
+    `${API_BASE_URL}/businesses/${encodeURIComponent(businessId)}/dashboard${path}`,
+    {
+      headers: {
+        Authorization: `Bearer ${token}`,
+      },
+    },
+  );
+
+  let payload: unknown;
+  try {
+    payload = await response.json();
+  } catch {
+    throw new DashboardApiError('The server returned an invalid response.', response.ok ? 500 : response.status);
+  }
+
+  if (!response.ok) {
+    const message = isRecord(payload) && typeof payload.message === 'string'
+      ? payload.message
+      : 'The dashboard request failed.';
+    throw new DashboardApiError(message, response.status);
+  }
+
+  return payload;
+}
+
 export async function getDashboardOverview(
   user: User,
   businessId: string,
@@ -183,4 +226,21 @@ export async function getDashboardOverview(
   }
 
   return parseDashboardOverview(payload.overview);
+}
+
+export async function getActionRecommendations(
+  user: User,
+  businessId: string,
+): Promise<ActionRecommendation[]> {
+  const payload = await dashboardRequest(user, businessId, '/recommendations');
+
+  if (
+    !isRecord(payload) ||
+    payload.success !== true ||
+    !Array.isArray(payload.recommendations)
+  ) {
+    throw new DashboardApiError('The server returned invalid recommendations data.', 500);
+  }
+
+  return payload.recommendations as ActionRecommendation[];
 }
